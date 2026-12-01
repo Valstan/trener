@@ -1,5 +1,7 @@
 import type { CollectionBeforeDeleteHook } from 'payload'
 
+import { deleteRelationsBestEffort } from './cleanupRelations'
+
 // Каскад при удалении ПОЛЬЗОВАТЕЛЯ (admin-действие; право на удаление аккаунта —
 // 152-ФЗ). FK-грабля как у cleanupSessionRelations: relationship = ON DELETE SET
 // NULL, а поля required (NOT NULL) → DELETE блокируется. Чистим перед удалением:
@@ -40,26 +42,16 @@ export const cleanupUserRelations: CollectionBeforeDeleteHook = async ({
     { collection: 'question-messages', field: 'author' },
   ] as const
 
-  for (const { collection, field } of targets) {
-    try {
-      if (collection === 'consents') {
-        payload.logger.info(
-          { userId: id },
-          '[cleanup] удаление аккаунта: цифровые записи согласий удаляются (бумага — источник истины)',
-        )
-      }
-      await payload.delete({
-        collection,
-        where: { [field]: { equals: id } },
-        overrideAccess: true,
-      })
-    } catch (err) {
-      payload.logger.error(
-        { err, userId: id, collection },
-        '[cleanup] не удалось очистить связи удаляемого пользователя',
-      )
-    }
-  }
+  // Аудит удаления согласий (бумага — источник истины, kickoff §5).
+  payload.logger.info(
+    { userId: id },
+    '[cleanup] удаление аккаунта: цифровые записи согласий удаляются (бумага — источник истины)',
+  )
+
+  await deleteRelationsBestEffort(payload, id, targets, {
+    context: { userId: id },
+    errorText: '[cleanup] не удалось очистить связи удаляемого пользователя',
+  })
 
   // Анонимизация снимка имени в общей переписке (сообщения остаются).
   try {

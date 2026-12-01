@@ -21,6 +21,7 @@ const SELF = 'canonRules.gates.test.ts'
 const REL_ID_HOME = 'lib/relId.ts'
 const CLIENT_IP_HOME = 'lib/requestMeta.ts'
 const COACHES_HOME = 'lib/coaches.ts'
+const CLEANUP_HOME = 'hooks/cleanupRelations.ts'
 
 const walk = (dir: string): string[] => {
   const out: string[] = []
@@ -95,6 +96,33 @@ describe('канон правил — в одном месте (ADR-0011)', () =
   it('своего разбора relationship-id (typeof … === \'object\' ? … .id : …) в проекте нет', () => {
     const offenders = sources()
       .filter(({ code }) => hasInlineIdParse(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('загрузка группы с её тренерами живёт в одном месте — lib/coaches.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== COACHES_HOME)
+      .filter(({ code }) => /const\s+groupCoaches\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('правило «удалить связанные записи по полю связи» живёт в одном месте — hooks/cleanupRelations.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== CLEANUP_HOME)
+      .filter(({ code }) => /const\s+deleteRelations(BestEffort|Strict)\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('в хуках очистки удаление по связи делается только через канон', () => {
+    // Копия правила вернулась бы сюда тихо: свой цикл payload.delete в хуке.
+    // Текст комментариев не считается вызовом (нужна открытая скобка рядом).
+    const offenders = sources()
+      .filter(({ rel }) => rel.startsWith('hooks/'))
+      .filter(({ rel }) => rel !== CLEANUP_HOME)
+      .filter(({ code }) => /payload\.delete\(\{/.test(code))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })

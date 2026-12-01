@@ -1,7 +1,7 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
 import type { Question } from '../payload-types'
-import { groupCoachIds } from '../lib/coaches'
+import { groupCoaches } from '../lib/coaches'
 import { buildQuestionMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
@@ -21,10 +21,7 @@ export const fanOutQuestion: CollectionAfterChangeHook<Question> = async ({ doc,
   if (groupId == null) return doc
 
   try {
-    const group = await payload
-      .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
-      .catch(() => null)
-    const coaches = groupCoachIds(group)
+    const coaches = await groupCoaches(payload, groupId)
     if (!coaches.length) {
       payload.logger.info(`[question] вопрос ${doc.id} группа ${groupId}: тренеров нет — пуш некому`)
       return doc

@@ -1,3 +1,5 @@
+import type { Payload } from 'payload'
+
 import { relId } from './relId'
 
 // Тренеры группы — ОДНО правило на проект.
@@ -18,4 +20,25 @@ export const groupCoachIds = (group: { coaches?: unknown } | null | undefined): 
   const coaches = group?.coaches
   if (!Array.isArray(coaches)) return []
   return coaches.map((c) => relId(c)).filter((id): id is number => id != null)
+}
+
+// Загрузить группу и вернуть id её тренеров — «кто тренеры этой группы» целиком.
+//
+// Загрузка группы была продублирована в трёх фан-аутах (fanOutQuestion,
+// fanOutQuestionReply, fanOutMatchComment): каждый сам звал findByID по группам и
+// сам разбирал результат через groupCoachIds. Копии разошлись не в правиле, а в
+// мелочи: кто-то ловил NotFound через .catch(() => null), кто-то полагался на
+// «группа не нашлась — тренеров нет». Правило одно — здесь.
+//
+// Служебное чтение: overrideAccess (G90 — иначе чтение групп снова дёрнуло бы их
+// access). Группа не нашлась — пустой список: «тренеров нет» и «группы нет» для
+// отправителя пуша одно и то же.
+export const groupCoaches = async (
+  payload: Payload,
+  groupId: number | string,
+): Promise<number[]> => {
+  const group = await payload
+    .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
+    .catch(() => null)
+  return groupCoachIds(group)
 }

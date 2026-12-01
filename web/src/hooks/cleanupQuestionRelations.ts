@@ -1,5 +1,7 @@
 import type { CollectionBeforeDeleteHook } from 'payload'
 
+import { deleteRelationsBestEffort } from './cleanupRelations'
+
 // Каскад при удалении ВОПРОСА (головы нитки чата M4). FK-грабля как у
 // cleanupSessionRelations: question-messages.question — required (NOT NULL) ⨯
 // ON DELETE SET NULL → DELETE головы блокируется. Чистим реплики перед удалением.
@@ -9,13 +11,13 @@ export const cleanupQuestionRelations: CollectionBeforeDeleteHook = async ({
   id,
   req: { payload },
 }) => {
-  try {
-    await payload.delete({
-      collection: 'question-messages',
-      where: { question: { equals: id } },
-      overrideAccess: true,
-    })
-  } catch (err) {
-    payload.logger.error({ err, questionId: id }, '[cleanup] не удалось очистить реплики удаляемого вопроса')
-  }
+  await deleteRelationsBestEffort(
+    payload,
+    id,
+    [{ collection: 'question-messages', field: 'question' }],
+    {
+      context: { questionId: id },
+      errorText: '[cleanup] не удалось очистить реплики удаляемого вопроса',
+    },
+  )
 }

@@ -1,6 +1,6 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
-import { groupCoachIds } from '../lib/coaches'
+import { groupCoaches } from '../lib/coaches'
 import { buildMatchCommentMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
@@ -20,8 +20,8 @@ export const fanOutMatchComment: CollectionAfterChangeHook = async ({ doc, opera
   const authorId = relId((doc as { author?: unknown }).author)
 
   try {
-    const [group, players] = await Promise.all([
-      payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true }).catch(() => null),
+    const [coaches, players] = await Promise.all([
+      groupCoaches(payload, groupId),
       payload.find({
         collection: 'players',
         where: { group: { equals: groupId } },
@@ -33,7 +33,7 @@ export const fanOutMatchComment: CollectionAfterChangeHook = async ({ doc, opera
     ])
 
     const recipients = new Set<number>()
-    for (const coachId of groupCoachIds(group)) {
+    for (const coachId of coaches) {
       recipients.add(coachId)
     }
     for (const p of players.docs) {

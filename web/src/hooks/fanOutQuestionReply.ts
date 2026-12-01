@@ -1,7 +1,7 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
 import type { QuestionMessage } from '../payload-types'
-import { groupCoachIds } from '../lib/coaches'
+import { groupCoaches } from '../lib/coaches'
 import { buildQuestionMessage, buildQuestionReplyMessage } from '../lib/push/message'
 import { pushToUser, pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
@@ -35,10 +35,7 @@ export const fanOutQuestionReply: CollectionAfterChangeHook<QuestionMessage> = a
     // authorRole === 'parent' → тренерам группы
     const groupId = relId(doc.group)
     if (groupId == null) return doc
-    const group = await payload
-      .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
-      .catch(() => null)
-    const coaches = groupCoachIds(group)
+    const coaches = await groupCoaches(payload, groupId)
     if (!coaches.length) {
       payload.logger.info(`[chat] реплика ${doc.id} группа ${groupId}: тренеров нет — пуш некому`)
       return doc
