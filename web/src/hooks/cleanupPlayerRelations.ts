@@ -2,6 +2,8 @@ import type { CollectionBeforeDeleteHook } from 'payload'
 
 import { relId } from '../lib/relId'
 
+import { deleteRelationsBestEffort } from './cleanupRelations'
+
 // Каскад при удалении РЕБЁНКА (admin-действие, хвост C3/M2): та же FK-грабля, что
 // у cleanupSessionRelations — relationship Payload = ON DELETE SET NULL, а
 // rsvps.player NOT NULL (required) → удаление при живых RSVP нарушает NOT NULL и
@@ -16,20 +18,19 @@ export const cleanupPlayerRelations: CollectionBeforeDeleteHook = async ({
   id,
   req: { payload },
 }) => {
-  for (const collection of ['rsvps', 'login-tokens', 'subscriptions'] as const) {
-    try {
-      await payload.delete({
-        collection,
-        where: { player: { equals: id } },
-        overrideAccess: true,
-      })
-    } catch (err) {
-      payload.logger.error(
-        { err, playerId: id, collection },
-        '[cleanup] не удалось очистить связи удаляемого ребёнка',
-      )
-    }
-  }
+  await deleteRelationsBestEffort(
+    payload,
+    id,
+    [
+      { collection: 'rsvps', field: 'player' },
+      { collection: 'login-tokens', field: 'player' },
+      { collection: 'subscriptions', field: 'player' },
+    ],
+    {
+      context: { playerId: id },
+      errorText: '[cleanup] не удалось очистить связи удаляемого ребёнка',
+    },
+  )
 
   // Авторы голов в матчах (`matches.scorers[].player`): FK не блокирует DELETE
   // (array-row переживёт удаление, обнулив relationship), но осталась бы строка
