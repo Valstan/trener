@@ -80,6 +80,13 @@ jobs:
         working-directory: .
         run: bash scripts/brain-lint.sh
 
+      # Потолки файлов памяти (мандат Мозга 2026-11-30, D-265). Без гейта handoff
+      # снова вырастет в журнал: потолок — это сетка, а не пожелание.
+      # Проверяет размеры SESSION_HANDOFF / PENDING_FOLLOWUPS / GOTCHAS / COMPLETED.
+      - name: Memory-lint (потолки файлов памяти)
+        working-directory: .
+        run: bash scripts/memory-lint.sh
+
       # Схема workflow по СПЕЦИФИКАЦИИ GitHub. YAML-парсеры сюда не смотрят: файл может
       # быть синтаксически валидным и при этом невалидным по схеме — тогда GitHub не
       # просто ругает шаг, а ОТВЕРГАЕТ ВЕСЬ ФАЙЛ: воркфлоу исчезает из списка,
