@@ -1,12 +1,6 @@
 import type { Access, PayloadRequest, Where } from 'payload'
 
-import { adminBranchId, branchGroupIds, childGroupIds, coachGroupIds, isChild, isCoach, isDemo, isFullOwner, isParent, parentGroupIds } from './roles'
-
-export const branchIdsForGroups = async (req: PayloadRequest, groupIds: (string | number)[]): Promise<(string | number)[]> => {
-  if (!groupIds.length) return []
-  const groups = await req.payload.find({ collection: 'groups', where: { id: { in: groupIds } }, depth: 0, limit: 1000, pagination: false, overrideAccess: true })
-  return Array.from(new Set(groups.docs.map((group) => typeof group.branch === 'object' && group.branch ? group.branch.id : group.branch).filter((id): id is number => typeof id === 'number')))
-}
+import { adminBranchId, branchGroupIds, branchIdsForGroups, childGroupIds, coachGroupIds, isChild, isCoach, isDemo, isFullOwner, isParent, parentGroupIds } from './roles'
 
 export const chatScopeForUser = async (req: PayloadRequest): Promise<true | Where | false> => {
   const user = req.user
