@@ -2,11 +2,12 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { isParent } from '@/access/roles'
+import { isDemo, isParent } from '@/access/roles'
 import { activeDocument } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
 import { buildConsentWithdrawnMessage } from '@/lib/push/message'
 import { pushToUsers } from '@/lib/push/fanout'
+import { networkOwners } from '@/lib/push/owners'
 import { relId } from '@/lib/relId'
 import { clientMeta } from '@/lib/requestMeta'
 
@@ -105,10 +106,15 @@ export const POST = async (req: Request): Promise<Response> => {
       .catch(() => 0)
 
     // Школа должна узнать об отзыве сразу (best-effort).
+    //
+    // Демо-изоляция (D-029/#166): набор владельцев сети ГЛОБАЛЬНЫЙ, и живой
+    // владелец проходит мимо фильтра по адресату — поэтому отбирать надо у
+    // источника: отзыв демо-родителя (витрина) уходит демо-владельцам, а не
+    // живому. Правило — в каноне (lib/push/owners.ts).
     try {
-      const owners = await payload.find({ collection: 'users', where: { roles: { in: ['owner'] } }, depth: 0, limit: 20, pagination: false, overrideAccess: true })
+      const owners = await networkOwners(payload, isDemo(user))
       const message = buildConsentWithdrawnMessage()
-      await pushToUsers(payload, owners.docs.map((o) => o.id), message, {
+      await pushToUsers(payload, owners, message, {
         context: { userId: user.id },
         errorText: '[consent-withdraw] пуш владельцам не отправлен',
       })
