@@ -84,6 +84,10 @@ export const sendPushToUser = async (
     try {
       await webpush.sendNotification(subscription, body, options)
       anyOk = true
+      // Диагностика доставки НЕ глотается молча: счётчик ошибок и метка последней
+      // успешной отправки — единственный след, по которому видно «подписка не работает,
+      // а мы не знали». Раньше здесь стояло `.catch(() => {})` — сбой записи не попадал
+      // ни в один лог, и устройство молча переставало быть наблюдаемым.
       await payload
         .update({
           collection: 'devices',
@@ -91,11 +95,26 @@ export const sendPushToUser = async (
           data: { lastSuccessAt: new Date().toISOString(), failureCount: 0 },
           overrideAccess: true,
         })
-        .catch(() => {})
+        .catch((err) => {
+          payload.logger.error(
+            { err, deviceId: d.id, userId },
+            '[push] отметка об успешной отправке не записана',
+          )
+        })
     } catch (err) {
       const statusCode = (err as { statusCode?: number })?.statusCode
       if (isDeadSubscription(statusCode)) {
-        await payload.delete({ collection: 'devices', id: d.id, overrideAccess: true }).catch(() => {})
+        // Мёртвая подписка (404/410) удаляется — и если удаление не прошло, это тоже
+        // видно: иначе мёртвый адрес остаётся в Devices и обстреливается КАЖДЫМ пушем
+        // (бесконечный цикл отказа, который по журналу не читается).
+        await payload
+          .delete({ collection: 'devices', id: d.id, overrideAccess: true })
+          .catch((delErr) => {
+            payload.logger.error(
+              { err: delErr, deviceId: d.id, userId, statusCode },
+              '[push] мёртвая подписка не удалена — будет повторяться при каждой отправке',
+            )
+          })
       } else {
         await payload
           .update({
@@ -104,7 +123,12 @@ export const sendPushToUser = async (
             data: { failureCount: (d.failureCount ?? 0) + 1 },
             overrideAccess: true,
           })
-          .catch(() => {})
+          .catch((countErr) => {
+            payload.logger.error(
+              { err: countErr, deviceId: d.id, userId },
+              '[push] счётчик ошибок подписки не записан',
+            )
+          })
       }
     }
   }
