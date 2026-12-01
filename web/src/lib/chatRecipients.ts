@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import { groupCoachIds } from './coaches'
 import { relId } from './relId'
 
 // Кому уходит пуш о новом сообщении чата — по СКОУПУ и КОМНАТЕ темы.
@@ -43,9 +44,8 @@ export const chatRecipients = async (
       const accountId = relId((p as { account?: unknown }).account)
       if (accountId != null) recipients.add(Number(accountId))
     }
-    for (const c of Array.isArray(group?.coaches) ? group.coaches : []) {
-      const id = relId(c)
-      if (id != null) recipients.add(Number(id))
+    for (const coachId of groupCoachIds(group)) {
+      recipients.add(coachId)
     }
     return [...recipients]
   }
@@ -112,9 +112,8 @@ export const chatRecipients = async (
       }),
     ])
     for (const g of groups.docs) {
-      for (const c of Array.isArray(g.coaches) ? g.coaches : []) {
-        const id = relId(c)
-        if (id != null) recipients.add(Number(id))
+      for (const coachId of groupCoachIds(g)) {
+        recipients.add(coachId)
       }
     }
     for (const p of players.docs) {

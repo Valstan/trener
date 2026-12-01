@@ -11,6 +11,7 @@ import {
   parentGroupIds,
 } from '../access/roles'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
+import { relId } from '../lib/relId'
 
 // Группа (команда) детской футбольной школы: имя + филиал + тренер(ы) + состав
 // (Players). Филиал группы — ось многофилиальности M5: весь групповой контент
@@ -23,7 +24,7 @@ const readGroups: Access = async ({ req }) => {
   // указывают. Плоский список id — критик M2 H2 (не вложенный relationship-where).
   if (isDemo(user)) {
     const demoBranch = (user as { branch?: { id: number } | number | null }).branch
-    const demoBranchId = typeof demoBranch === 'object' && demoBranch !== null ? demoBranch.id : demoBranch
+    const demoBranchId = relId(demoBranch)
     if (demoBranchId == null) return false
     const ids = await branchGroupIds(req, demoBranchId)
     return ids.length ? { id: { in: ids } } : false
@@ -72,8 +73,8 @@ const createGroups: Access = ({ req: { user }, data }) => {
   const branch = adminBranchId(user)
   if (branch == null) return false
   const target = data?.branch
-  const targetId = typeof target === 'object' && target !== null ? target.id : target
-  return targetId != null && String(targetId) === String(branch)
+  const targetId = relId(target)
+  return targetId != null && targetId === branch
 }
 
 const deleteGroups: Access = ({ req: { user } }) => {

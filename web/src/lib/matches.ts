@@ -95,16 +95,13 @@ export const validateScorersGroup = (
   playerGroupById: ReadonlyMap<number, number | null>,
 ): true | string => {
   if (!Array.isArray(scorers) || scorers.length === 0) return true
-  const groupId =
-    matchGroup != null && typeof matchGroup === 'object'
-      ? ((matchGroup as { id?: number | string }).id ?? null)
-      : ((matchGroup as number | string | null | undefined) ?? null)
+  const groupId = relId(matchGroup)
   if (groupId == null) return 'Сначала укажите группу матча.'
   for (const row of scorers as { player?: unknown }[]) {
     const playerId = relId(row?.player)
     if (playerId == null) continue
     const playerGroup = playerGroupById.get(playerId) ?? null
-    if (Number(playerGroup) !== Number(groupId)) {
+    if (Number(playerGroup) !== groupId) {
       return 'Гол может забить только ребёнок из группы этого матча.'
     }
   }

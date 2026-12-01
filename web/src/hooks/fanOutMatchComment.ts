@@ -1,5 +1,6 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
+import { groupCoachIds } from '../lib/coaches'
 import { buildMatchCommentMessage } from '../lib/push/message'
 import { sendPushToUser } from '../lib/push/send'
 import { relId } from '../lib/relId'
@@ -32,9 +33,8 @@ export const fanOutMatchComment: CollectionAfterChangeHook = async ({ doc, opera
     ])
 
     const recipients = new Set<number>()
-    for (const c of Array.isArray(group?.coaches) ? group.coaches : []) {
-      const id = relId(c)
-      if (id != null) recipients.add(Number(id))
+    for (const coachId of groupCoachIds(group)) {
+      recipients.add(coachId)
     }
     for (const p of players.docs) {
       const parentId = relId((p as { parent?: unknown }).parent)

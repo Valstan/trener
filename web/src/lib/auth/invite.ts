@@ -1,5 +1,7 @@
 import type { Payload } from 'payload'
 
+import { relId } from '@/lib/relId'
+
 import { applicantUpgrade } from './applicantUpgrade'
 import { generateRawToken, hashToken } from './tokens'
 
@@ -8,12 +10,6 @@ import { generateRawToken, hashToken } from './tokens'
 export const INVITE_TOKEN_TTL_DAYS = 14
 // Письмо-подтверждение привязки — короткое окно, как у обычного входа.
 export const INVITE_ACCEPT_TTL_MINUTES = 30
-
-const relId = (rel: unknown): number | string | null => {
-  if (rel === undefined || rel === null) return null
-  if (typeof rel === 'object') return (rel as { id?: number | string }).id ?? null
-  return rel as number | string
-}
 
 // Тренер/админ генерит join-токен под конкретного ребёнка. purpose 'invite', email
 // пуст (родитель ещё неизвестен), player задан. Возвращает сырой токен для /join/<token>.
@@ -187,15 +183,23 @@ export const linkPlayerToUser = async (
     .catch(() => null)
   if (!player) return { ok: false, reason: 'error' }
 
+  // Обе стороны — ЧИСЛА: relId приводит и id ребёнка, и id аккаунта к общему виду.
+  // Раньше здесь стояла ЛОКАЛЬНАЯ копия разбора id, возвращавшая `number|string`
+  // (строку к числу не приводила), и сравнение шло как `currentParent !== userId` —
+  // «число против строки». Пока id'ы приходят числами (Postgres), расхождение латентно;
+  // но id, пришедший строкой (другое хранилище, ручной вызов API), давал ложный отказ
+  // 'claimed' → родителю с уже привязанным ребёнком показывали «ребёнок привязан к
+  // другому аккаунту» (409), и привязка не проходила. Теперь обе стороны нормализованы.
   const currentParent = relId((player as { parent?: unknown }).parent)
-  if (currentParent !== null && currentParent !== userId) {
+  const targetParent = relId(userId)
+  if (currentParent !== null && currentParent !== targetParent) {
     return { ok: false, reason: 'claimed' }
   }
   if (currentParent === null) {
     await payload.update({
       collection: 'players',
       id: playerId,
-      data: { parent: userId as number },
+      data: { parent: (targetParent ?? userId) as number },
       overrideAccess: true,
     })
   }

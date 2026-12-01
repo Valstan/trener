@@ -1,5 +1,7 @@
 import type { FieldAccess, Payload } from 'payload'
 
+import { relId } from '@/lib/relId'
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Роли и скоупинг доступа (#015 — day-1, серверный write-authz = клиентский edit-gate).
 //
@@ -56,15 +58,15 @@ export const isChild = (user: Roleish): boolean => hasRole(user, 'child')
 
 // Филиал, которым управляет админ: users.branch (id). null — не админ или филиал
 // не назначен (админ без филиала не управляет ничем — fail-closed).
-export const adminBranchId = (user: Branchish): string | number | null => {
+export const adminBranchId = (user: Branchish): number | null => {
   // Демо-owner/admin (D-029) скоупится своим демо-филиалом, как обычный
   // branch-admin — поверх проверенного M5-скоупинга ниже. Полный
   // сетевой owner-доступ остаётся только у живого владельца (isFullOwner).
   if (isDemo(user) && hasRole(user, 'owner', 'admin') && user?.branch) {
-    return typeof user.branch === 'object' ? user.branch.id : user.branch
+    return relId(user.branch)
   }
   if (!isAdmin(user) || !user?.branch) return null
-  return typeof user.branch === 'object' ? user.branch.id : user.branch
+  return relId(user.branch)
 }
 
 // Field-level: разрешить задавать значение поля только персоналу (owner/admin/coach).
@@ -93,9 +95,8 @@ export const rolesField: FieldAccess = ({ req: { user }, data, doc }) => {
   const branch = adminBranchId(user as Branchish)
   if (branch == null) return false
   const targetBranch = (doc ?? data)?.branch
-  const targetId =
-    typeof targetBranch === 'object' && targetBranch !== null ? targetBranch.id : targetBranch
-  return targetId != null && String(targetId) === String(branch)
+  const targetId = relId(targetBranch)
+  return targetId != null && targetId === branch
 }
 
 // ─── Кросс-коллекционный скоупинг (async access, возвращает Where) ───────────
@@ -148,7 +149,7 @@ export const branchIdsForGroups = async (
 ): Promise<(string | number)[]> => {
   if (!groupIds.length) return []
   const groups = await req.payload.find({ collection: 'groups', where: { id: { in: groupIds } }, depth: 0, limit: 1000, pagination: false, overrideAccess: true })
-  return Array.from(new Set(groups.docs.map((group) => typeof group.branch === 'object' && group.branch ? group.branch.id : group.branch).filter((id): id is number => typeof id === 'number')))
+  return Array.from(new Set(groups.docs.map((group) => relId(group.branch)).filter((id): id is number => id != null)))
 }
 
 // ─── Лестница скоупов персонала — ЕДИНАЯ реализация ───────────────────────────
@@ -207,8 +208,8 @@ export const parentGroupIds = async (
     overrideAccess: true,
   })
   const ids = res.docs
-    .map((doc) => (typeof doc.group === 'object' && doc.group !== null ? doc.group.id : doc.group))
-    .filter((g): g is number => typeof g === 'number')
+    .map((doc) => relId(doc.group))
+    .filter((g): g is number => g != null)
   return Array.from(new Set(ids))
 }
 
@@ -227,8 +228,8 @@ export const childGroupIds = async (
     overrideAccess: true,
   })
   const group = res.docs[0]?.group
-  const id = typeof group === 'object' && group !== null ? group.id : group
-  return typeof id === 'number' ? [id] : []
+  const id = relId(group)
+  return id != null ? [id] : []
 }
 
 // ID тренировок групп филиала — скоуп филиального админа для session-привязанных

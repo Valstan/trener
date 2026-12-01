@@ -3,6 +3,7 @@ import type { Access, CollectionConfig } from 'payload'
 import { adminOnly } from '../access/adminOnly'
 import { adminOrStaffField, hasRole, isFullOwner, isParent } from '../access/roles'
 import { CONSENT_POLICY_VERSION } from '../lib/consent'
+import { relId } from '../lib/relId'
 
 // Согласие родителя/законного представителя на обработку ПДн ребёнка (152-ФЗ).
 // ← Sabantuy Registrations.ts, ужесточено для детских данных.
@@ -31,9 +32,8 @@ const createConsent: Access = ({ req: { user }, data }) => {
   if (hasRole(user, 'owner', 'admin')) return true
   if (!isParent(user)) return false
   const raw = (data as { parent?: unknown } | undefined)?.parent
-  const parentId =
-    raw != null && typeof raw === 'object' ? (raw as { id?: string | number }).id : (raw as string | number | null | undefined)
-  return parentId != null && String(parentId) === String(user.id)
+  const parentId = relId(raw)
+  return parentId != null && parentId === relId(user.id)
 }
 
 export const Consents: CollectionConfig = {

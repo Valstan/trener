@@ -1,5 +1,7 @@
 import type { Payload } from 'payload'
 
+import { relId } from '@/lib/relId'
+
 import { generateRawToken, hashToken } from './tokens'
 
 // Срок жизни magic-link. Коротко (30 мин) — узкое окно для перехвата/повтора.
@@ -70,15 +72,6 @@ export type ConsumeResult =
   | { ok: true; kind: 'login'; userId: number | string }
   | { ok: true; kind: 'invite'; email: string; playerId: number | string }
   | { ok: false }
-
-const relId = (rel: unknown): number | string | null => {
-  if (rel === undefined || rel === null) return null
-  if (typeof rel === 'object') {
-    const id = (rel as { id?: number | string }).id
-    return id ?? null
-  }
-  return rel as number | string
-}
 
 export type TokenShape = { player?: unknown; user?: unknown; email?: unknown; expiresAt: string }
 export type TokenClass =

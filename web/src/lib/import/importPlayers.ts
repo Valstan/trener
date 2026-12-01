@@ -206,8 +206,8 @@ export const applyImport = async (
     const branchIds = [
       ...new Set(
         fullGroups.docs
-          .map((g) => (typeof g.branch === 'object' && g.branch !== null ? g.branch.id : g.branch))
-          .filter((v): v is number => typeof v === 'number'),
+          .map((g) => relId(g.branch))
+          .filter((v): v is number => v != null),
       ),
     ]
     if (branchIds.length) {
