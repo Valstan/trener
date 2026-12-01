@@ -1,5 +1,7 @@
 import type { Access } from 'payload'
 
+import { relId } from '../lib/relId'
+
 import { hasRole, isFullOwner, staffScope } from './roles'
 
 // Запись/удаление записей, привязанных к группе (Players, TrainingSessions):
@@ -32,10 +34,7 @@ export const createInOwnGroup: Access = async ({ req, data }) => {
   // Живой владелец сети — любая группа (в том числе запись без указанной группы).
   if (isFullOwner(user)) return true
   const raw = (data as { group?: unknown } | undefined)?.group
-  const groupId =
-    raw != null && typeof raw === 'object'
-      ? (raw as { id?: string | number }).id
-      : (raw as string | number | null | undefined)
+  const groupId = relId(raw)
   if (groupId == null) return false
   const scope = await staffScope(req, user)
   return scope.groups.some((id) => String(id) === String(groupId))

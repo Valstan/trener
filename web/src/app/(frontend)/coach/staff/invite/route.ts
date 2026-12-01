@@ -6,8 +6,8 @@ import { NextResponse } from 'next/server'
 import { adminBranchId, isDemo, isFullOwner } from '@/access/roles'
 import { applicantUpgrade } from '@/lib/auth/applicantUpgrade'
 import { createLoginToken } from '@/lib/auth/magicLink'
+import { groupCoachIds } from '@/lib/coaches'
 import { sendStaffInviteEmail } from '@/lib/email/magicLinkEmail'
-import { relId } from '@/lib/relId'
 import { parseStaffInvite } from '@/lib/staffInvite'
 
 // POST { email, name, role, branchId?, groupIds? } → заводит сотрудника и шлёт ему
@@ -127,9 +127,7 @@ export const POST = async (req: Request): Promise<Response> => {
         overrideAccess: false,
       })
       for (const group of allowed.docs) {
-        const coaches = (Array.isArray(group.coaches) ? group.coaches : [])
-          .map((c) => relId(c))
-          .filter((v): v is number => v != null)
+        const coaches = groupCoachIds(group)
         if (coaches.includes(userId)) continue
         await payload.update({
           collection: 'groups',

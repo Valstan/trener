@@ -5,6 +5,7 @@ import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
 import { cleanupPlayerRelations } from '../hooks/cleanupPlayerRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { adminBranchId, adminOrStaffField, branchGroupIds, coachGroupIds, isChild, isCoach, isFullOwner, isParent, ownerField } from '../access/roles'
+import { relId } from '../lib/relId'
 
 // Ребёнок (игрок).
 //
@@ -29,7 +30,7 @@ const readPlayers: Access = async ({ req }) => {
     const ids = await coachGroupIds(req, user.id)
     if (!ids.length) return false
     const groups = await req.payload.find({ collection: 'groups', where: { id: { in: ids } }, depth: 0, limit: 1000, pagination: false, overrideAccess: true })
-    const branches = Array.from(new Set(groups.docs.map((group) => typeof group.branch === 'object' && group.branch ? group.branch.id : group.branch).filter((id): id is number => typeof id === 'number')))
+    const branches = Array.from(new Set(groups.docs.map((group) => relId(group.branch)).filter((id): id is number => id != null)))
     const where: Where = { or: [{ group: { in: ids } }, { and: [{ branch: { in: branches } }, { group: { exists: false } }] }] }
     return where
   }

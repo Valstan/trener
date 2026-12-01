@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
 import type { QuestionMessage } from '../payload-types'
+import { groupCoachIds } from '../lib/coaches'
 import { buildQuestionMessage, buildQuestionReplyMessage } from '../lib/push/message'
 import { sendPushToUser } from '../lib/push/send'
 import { relId } from '../lib/relId'
@@ -38,9 +39,7 @@ export const fanOutQuestionReply: CollectionAfterChangeHook<QuestionMessage> = a
     const group = await payload
       .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
       .catch(() => null)
-    const coaches = Array.isArray((group as { coaches?: unknown })?.coaches)
-      ? ((group as { coaches: unknown[] }).coaches.map(relId).filter((v): v is number => v != null))
-      : []
+    const coaches = groupCoachIds(group)
     if (!coaches.length) {
       payload.logger.info(`[chat] реплика ${doc.id} группа ${groupId}: тренеров нет — пуш некому`)
       return doc

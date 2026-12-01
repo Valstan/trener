@@ -1,5 +1,7 @@
 import type { CollectionBeforeValidateHook } from 'payload'
 
+import { relId } from '@/lib/relId'
+
 import { isFullOwner, staffScope } from '../access/roles'
 
 // Гейт «тема заводится только в СВОЮ цель» (M9, скоупы M9.5).
@@ -38,8 +40,8 @@ export const guardTopicGroup: CollectionBeforeValidateHook = async ({ data, req,
 
   if (scope === 'branch') {
     const branchRaw = data.branch ?? originalDoc?.branch
-    const branchId = typeof branchRaw === 'object' && branchRaw !== null ? (branchRaw as { id: number }).id : branchRaw
-    if (typeof branchId !== 'number') throw new Error('У темы филиала должен быть филиал')
+    const branchId = relId(branchRaw)
+    if (branchId == null) throw new Error('У темы филиала должен быть филиал')
     if (!staff.branches.map(String).includes(String(branchId))) {
       throw new Error('Тему можно завести только в своём филиале')
     }
@@ -47,9 +49,11 @@ export const guardTopicGroup: CollectionBeforeValidateHook = async ({ data, req,
   }
 
   const groupId = data.group ?? originalDoc?.group
-  const id = typeof groupId === 'object' && groupId !== null ? (groupId as { id: number }).id : groupId
-  if (typeof id !== 'number') throw new Error('У темы должна быть группа')
+  const id = relId(groupId)
+  if (id == null) throw new Error('У темы должна быть группа')
 
+  // Сравнение строгое, как было до канона: id'ы групп — числа (Postgres), и ослаблять
+  // гейт до «строкового равенства» тут незачем — это проверка доступа, а не формат.
   if (!staff.groups.includes(id)) {
     throw new Error('Тему можно завести только в своей группе')
   }

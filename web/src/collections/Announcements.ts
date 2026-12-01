@@ -1,5 +1,6 @@
 import type { Access, CollectionConfig, Where } from 'payload'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
+import { relId } from '@/lib/relId'
 
 import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
 import {
@@ -32,7 +33,7 @@ const readAnnouncements: Access = async ({ req }) => {
 
   // Филиал пользователя — для видимости branch-объявлений.
   const userBranch = (user as { branch?: { id: number } | number | null }).branch
-  const userBranchId = typeof userBranch === 'object' && userBranch !== null ? userBranch.id : userBranch
+  const userBranchId = relId(userBranch)
 
   // D-029: демо-юзер не видит сетевые/филиальные объявления живой школы — общий
   // информационный канал живых, витринному туру там делать нечего (утечка).
