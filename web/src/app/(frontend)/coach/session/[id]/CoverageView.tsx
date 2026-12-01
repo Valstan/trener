@@ -2,10 +2,25 @@
 
 import React, { useCallback, useEffect, useState } from 'react'
 
-import type { CoverageResult } from '@/lib/coverage'
-import { coverageVerdict } from '@/lib/coverage'
+import type { CoverageResult, CoverageScreen } from '@/lib/coverage'
+import { coverageScreen, coverageVerdict } from '@/lib/coverage'
+import type { RsvpSummary } from '@/lib/rsvp'
 
 type Change = { title: string; lines: string[] } | null
+
+// Карточка сводки явки. Показывается ВСЕГДА — и когда волны нет: родитель отвечает
+// по RSVP и на planned-тренировки (у них ещё не было изменений), и тренер должен
+// видеть ответы (бэклог п.7).
+const RsvpCard = ({ rsvp }: { rsvp: RsvpSummary }) => (
+  <div className="card stack-sm">
+    <strong>Придут на тренировку</strong>
+    <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', fontSize: '0.95rem' }}>
+      <span>✅ придут: <strong>{rsvp.going}</strong></span>
+      <span>❌ не придут: <strong>{rsvp.notGoing}</strong></span>
+      <span className="muted">не ответили: {rsvp.noResponse}</span>
+    </div>
+  </div>
+)
 
 // Coverage «N из M» с лайв-опросом (тренер смотрит, как капают подтверждения).
 export const CoverageView = ({
@@ -37,18 +52,25 @@ export const CoverageView = ({
     setRefreshing(false)
   }, [sessionId])
 
-  // Лайв-обновление, пока есть волна (нечего опрашивать у planned-сессии).
+  // Лайв-обновление: экран показывает и сводку явки (она меняется, когда родители
+  // отвечают), поэтому опрос нужен и у planned-сессии — раньше там нечего было
+  // опрашивать, потому что экран показывал только «Подтверждать нечего».
   useEffect(() => {
-    if (!cov.wave) return
     const t = setInterval(refresh, 15000)
     return () => clearInterval(t)
-  }, [cov.wave, refresh])
+  }, [refresh])
+
+  // Что показывать: блок подтверждений — только при волне, сводку явки — всегда.
+  const screen: CoverageScreen = coverageScreen(cov.wave)
 
   if (!cov.wave) {
     return (
-      <div className="card stack-sm">
-        <strong style={{ fontSize: '1.1rem' }}>Подтверждать нечего</strong>
-        <span className="muted">Сессия запланирована и не менялась — уведомлений не было.</span>
+      <div className="stack">
+        <div className="card stack-sm">
+          <strong style={{ fontSize: '1.1rem' }}>Подтверждать нечего</strong>
+          <span className="muted">Сессия запланирована и не менялась — уведомлений не было.</span>
+        </div>
+        {screen.showRsvp && <RsvpCard rsvp={cov.rsvp} />}
       </div>
     )
   }
@@ -95,14 +117,7 @@ export const CoverageView = ({
         </div>
       </div>
 
-      <div className="card stack-sm">
-        <strong>Придут на тренировку</strong>
-        <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', fontSize: '0.95rem' }}>
-          <span>✅ придут: <strong>{rsvp.going}</strong></span>
-          <span>❌ не придут: <strong>{rsvp.notGoing}</strong></span>
-          <span className="muted">не ответили: {rsvp.noResponse}</span>
-        </div>
-      </div>
+      {screen.showRsvp && <RsvpCard rsvp={rsvp} />}
 
       {unreachable > 0 && (
         <div className="card stack-sm" style={{ borderColor: 'var(--danger-border)', background: 'var(--danger-soft)' }}>

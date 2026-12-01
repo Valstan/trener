@@ -8,7 +8,7 @@ import React from 'react'
 import type { Group } from '@/payload-types'
 import { hasRole } from '@/access/roles'
 import { loadOwnerBranch } from '@/lib/ownerBranch'
-import { loadCoverage, type CoverageSummary } from '@/lib/coverage'
+import { loadCoverage, loadRsvpSummaries, type CoverageSummary } from '@/lib/coverage'
 import { formatDateTime } from '@/lib/notifications/describe'
 import { relId } from '@/lib/relId'
 
@@ -83,6 +83,12 @@ const CoachSchedulePage = async ({ searchParams }: { searchParams: Promise<{ pas
       }),
   )
 
+  // Сводка явки — по ВСЕМ тренировкам списка, а не только по тем, у которых была
+  // волна: родитель отвечает по RSVP и на planned-тренировки (у них изменений ещё не
+  // было), а тренер ответов не видел (бэклог п.7). Два запроса на весь список, а не
+  // два на тренировку.
+  const rsvpBySession = await loadRsvpSummaries(payload, sessions.docs)
+
   return (
     <AppShell title="Расписание" tabs={staffTabs(user)} active="schedule">
       {branches && <BranchSwitcher branches={branches} current={ctx} />}
@@ -114,6 +120,7 @@ const CoachSchedulePage = async ({ searchParams }: { searchParams: Promise<{ pas
         <div className="stack-sm">
           {sessions.docs.map((s) => {
             const summary = summaryBySession.get(s.id)
+            const rsvp = rsvpBySession.get(s.id)
             const changed = s.status !== 'planned'
             const st = STATUS[s.status] ?? { label: s.status, cls: 'badge' }
             return (
@@ -133,6 +140,12 @@ const CoachSchedulePage = async ({ searchParams }: { searchParams: Promise<{ pas
                       {summary.acked} из {summary.total}
                     </strong>{' '}
                     · <Link href={`/coach/session/${s.id}`}>подробнее →</Link>
+                  </div>
+                )}
+                {rsvp && (
+                  <div className="muted small">
+                    Придут: <strong style={{ color: 'var(--fg)' }}>{rsvp.going}</strong> · не придут:{' '}
+                    {rsvp.notGoing} · не ответили: {rsvp.noResponse}
                   </div>
                 )}
                 <SessionEditor

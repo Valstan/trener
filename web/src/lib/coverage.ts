@@ -80,39 +80,132 @@ export type CoverageResult = {
   rsvp: RsvpSummary // кто придёт на тренировку (по ответам родителей)
 }
 
+// ─── Сводка явки: ОДНО правило подсчёта, два входа ─────────────────────────────
+//
+// Правило: total = дети ГРУППЫ сессии (все, включая тех, у кого нет родителя — их
+// ответ невозможен, они и есть «не ответили»), ответы — по (session × player).
+//
+// Раньше правило было зашито в loadCoverage, и вызвать его для НЕСКОЛЬКИХ тренировок
+// было нельзя: список расписания грузил покрытие по одной сессии (пять запросов на
+// тренировку), а сводку явки по тренировкам без волны не показывал вообще — ответы
+// родителей были в базе, но тренер их не видел (бэклог п.7).
+//
+// Теперь подсчёт один (tallyRsvp), а на входе — одна сессия (loadCoverage) или весь
+// список расписания (loadRsvpSummaries: два запроса на набор вместо двух на сессию).
+
+type RsvpTally = {
+  /** Группа → сколько детей в ней всего. */
+  totalByGroup: Map<number, number>
+  /** Группа → сколько детей без родителя (до них волна не дошла). */
+  orphanByGroup: Map<number, number>
+  /** Сессия → ответы родителей по этой тренировке. */
+  responsesBySession: Map<number, ('going' | 'not_going')[]>
+}
+
+const tallyRsvp = async (payload: Payload, sessions: TrainingSession[]): Promise<RsvpTally> => {
+  const groupIds = [...new Set(sessions.map((s) => relId(s.group)).filter((v): v is number => v != null))]
+  const sessionIds = sessions.map((s) => s.id)
+
+  const [players, rsvps] = await Promise.all([
+    groupIds.length
+      ? payload.find({
+          collection: 'players',
+          where: { group: { in: groupIds } },
+          depth: 0,
+          pagination: false,
+          overrideAccess: true,
+        })
+      : Promise.resolve({ docs: [] as { id: number; group?: unknown; parent?: unknown }[] }),
+    sessionIds.length
+      ? payload.find({
+          collection: 'rsvps',
+          where: { session: { in: sessionIds } },
+          depth: 0,
+          pagination: false,
+          overrideAccess: true,
+        })
+      : Promise.resolve({ docs: [] as { session?: unknown; response: 'going' | 'not_going' }[] }),
+  ])
+
+  const totalByGroup = new Map<number, number>()
+  const orphanByGroup = new Map<number, number>()
+  for (const p of players.docs) {
+    const g = relId(p.group)
+    if (g == null) continue
+    totalByGroup.set(g, (totalByGroup.get(g) ?? 0) + 1)
+    if (relId(p.parent) == null) orphanByGroup.set(g, (orphanByGroup.get(g) ?? 0) + 1)
+  }
+
+  const responsesBySession = new Map<number, ('going' | 'not_going')[]>()
+  for (const r of rsvps.docs) {
+    const sid = relId(r.session)
+    if (sid == null) continue
+    const list = responsesBySession.get(sid) ?? []
+    list.push(r.response)
+    responsesBySession.set(sid, list)
+  }
+
+  return { totalByGroup, orphanByGroup, responsesBySession }
+}
+
+/**
+ * Сводки явки по набору тренировок — для списка расписания (Map: id тренировки → сводка).
+ * Пустой набор → пустая карта, запросов не делаем.
+ */
+export const loadRsvpSummaries = async (
+  payload: Payload,
+  sessions: TrainingSession[],
+): Promise<Map<number, RsvpSummary>> => {
+  const out = new Map<number, RsvpSummary>()
+  if (!sessions.length) return out
+  const tally = await tallyRsvp(payload, sessions)
+  for (const s of sessions) {
+    const g = relId(s.group)
+    out.set(
+      s.id,
+      summarizeRsvp(
+        g != null ? (tally.totalByGroup.get(g) ?? 0) : 0,
+        tally.responsesBySession.get(s.id) ?? [],
+      ),
+    )
+  }
+  return out
+}
+
+// Что показывать на экране coverage тренера.
+//
+// Блок подтверждений («приняли N из M») бывает только при ВОЛНЕ: без волны
+// уведомлений не было, подтверждать нечего.
+//
+// Сводка явки («придут / не придут / не ответили») нужна ВСЕГДА: родитель отвечает
+// по RSVP и на planned-тренировки (у них ещё не было изменений), и тренер должен
+// видеть ответы. Раньше экран без волны показывал только «Подтверждать нечего» —
+// ответы родителей были в базе, но на экране их не было (бэклог п.7).
+export type CoverageScreen = {
+  /** Блок подтверждений — только при волне. */
+  showAck: boolean
+  /** Сводка явки — всегда. */
+  showRsvp: boolean
+}
+
+export const coverageScreen = (wave: string | null): CoverageScreen => ({
+  showAck: wave != null,
+  showRsvp: true,
+})
+
 // Серверная сборка coverage по сессии (queries + агрегация). overrideAccess —
 // служебное чтение, гейт владения делает вызывающий эндпоинт/страница.
 export const loadCoverage = async (payload: Payload, session: TrainingSession): Promise<CoverageResult> => {
   const groupId = relId(session.group)
   const wave = session.changedAt ?? null
 
-  const groupPlayers =
-    groupId == null
-      ? []
-      : (
-          await payload.find({
-            collection: 'players',
-            where: { group: { equals: groupId } },
-            depth: 0,
-            pagination: false,
-            overrideAccess: true,
-          })
-        ).docs
-  const unreachable = groupPlayers.filter((p) => relId(p.parent) == null).length
-
-  // RSVP-сводка (независимо от волны): сколько детей группы придёт/не придёт/молчит.
-  const rsvpDocs = (
-    await payload.find({
-      collection: 'rsvps',
-      where: { session: { equals: session.id } },
-      depth: 0,
-      pagination: false,
-      overrideAccess: true,
-    })
-  ).docs
+  // RSVP-сводка (независимо от волны): сколько детей группы придёт/не придёт/молчит,
+  // и сколько детей группы недостижимы (без родителя — до них волна не дошла).
+  const tally = await tallyRsvp(payload, [session])
+  const unreachable = groupId != null ? (tally.orphanByGroup.get(groupId) ?? 0) : 0
   const rsvp = summarizeRsvp(
-    groupPlayers.length,
-    rsvpDocs.map((r) => r.response),
+    groupId != null ? (tally.totalByGroup.get(groupId) ?? 0) : 0,
+    tally.responsesBySession.get(session.id) ?? [],
   )
 
   if (!wave) return { wave: null, summary: buildCoverage([]), unreachable, rsvp }
