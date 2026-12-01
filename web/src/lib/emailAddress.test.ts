@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { looksLikeEmail } from './emailAddress'
+import { isEmailIdentifier, looksLikeEmail } from './emailAddress'
 
 // Канон «похоже на адрес почты» (ADR-0011). Правило было в трёх местах (приглашение
 // сотрудника, email родителя в CSV, саморегистрация) — теперь одно.
@@ -8,6 +8,11 @@ import { looksLikeEmail } from './emailAddress'
 // Проверка НАМЕРЕННО нестрогая: её смысл — не пустить в очередь отправки заведомый
 // мусор. Настоящая проверка адреса — само письмо. Поэтому «почти-email» проходит,
 // а бессмыслица — нет.
+//
+// Промт КАРМАНА #537: после канонизации 01.12 (#523) остались ещё ЧЕТЫРЕ копии
+// того же правила в другом синтаксисе — встроенная проверка «есть ли @». Они были
+// СТРОЧЕ канона, и мусорный адрес доходил до БД и до очереди отправки. Теперь
+// копий нет, а гейт canonRules.gates.test.ts ловит их возвращение.
 
 describe('looksLikeEmail', () => {
   it.each(['a@b.ru', 'ivan.petrov@example.com', 'a@b.c'])('похоже на адрес: %s', (v) => {
@@ -22,7 +27,21 @@ describe('looksLikeEmail', () => {
     'a b@c.ru', // пробел
     'a@b c.ru', // пробел в домене
     'a@@b.ru',
+    '@', // голый знак почты
   ])('не похоже на адрес: %s', (v) => {
     expect(looksLikeEmail(v)).toBe(false)
+  })
+})
+
+describe('isEmailIdentifier — развилка «адрес или логин ребёнка»', () => {
+  // Это НЕ проверка адреса: логины детей — свободный текст, и «@» в них не
+  // запрещён (collections/Users.ts, users.login). Правило — другое, поэтому оно
+  // живёт рядом с проверкой адреса, но под своим именем.
+  it.each(['parent@example.ru', 'ivan@2024', '@', 'a@b'])('считается адресом: %s', (v) => {
+    expect(isEmailIdentifier(v)).toBe(true)
+  })
+
+  it.each(['', 'ivan', 'ivan.2024', 'детский-логин'])('считается логином ребёнка: %s', (v) => {
+    expect(isEmailIdentifier(v)).toBe(false)
   })
 })

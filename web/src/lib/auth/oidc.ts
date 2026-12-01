@@ -3,6 +3,8 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import type { JWTPayload } from 'jose'
 
+import { looksLikeEmail } from '@/lib/emailAddress'
+
 // ── OIDC-клиент центра авторизации «Радар-ID» (Сарафан/setka) ────────────────
 //
 // Контракт ратифицирован Мозгом 2026-06-30 (docs/auth-sso-vk.md §4):
@@ -240,7 +242,12 @@ export const extractClaims = (payload: JWTPayload): RadarClaims => {
   if (!sub) throw new Error('id_token has no sub')
 
   const emailRaw = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : ''
-  const email = emailRaw.includes('@') ? emailRaw : null
+  // Канон «похоже на адрес» (lib/emailAddress.ts). Раньше здесь стояла встроенная
+  // проверка «есть ли @» — она принимала «@» и адрес без домена, и findOrLinkRadarUser
+  // заводил по такому email аккаунт (роль applicant, статус pending). Теперь такой
+  // адрес считается непригодным → личность уходит по ветке create-opaque со
+  // служебным адресом @sso.invalid (домен не маршрутизируется, RFC 2606).
+  const email = looksLikeEmail(emailRaw) ? emailRaw : null
   const nameRaw = typeof payload.name === 'string' ? payload.name.trim() : ''
 
   return {
