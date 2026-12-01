@@ -40,6 +40,18 @@ export const POST = async (req: Request): Promise<Response> => {
   if (!body.accept) { await payload.update({ collection: 'child-registrations', id: request.id, data: { status: 'rejected' }, overrideAccess: true }); return NextResponse.json({ ok: true }) }
 
   const accountId = relId(request.account)
+  // Аккаунт ребёнка мог быть удалён (FK ON DELETE SET NULL) — тогда подтверждать
+  // нечего: без account нельзя ни выдать роль 'child', ни привязать ребёнка.
+  // Раньше эта ветка доходила до payload.update с id: null и падала ВНУТРИ try —
+  // родителю прилетал 409 без объяснения, а ребёнок оставался заведённым (без
+  // аккаунта и без группы). Теперь — явный отказ до записи ребёнка.
+  if (accountId == null) {
+    payload.logger.error(
+      { registrationId: request.id },
+      '[account/child-request] у заявки нет аккаунта ребёнка — подтвердить нельзя',
+    )
+    return NextResponse.json({ ok: false, reason: 'no-account' }, { status: 409 })
+  }
   const branchId = relId(request.branch) ?? relId(user.branch)
   const incoming = { name: request.childName, dateOfBirth: request.dateOfBirth, accountId, branchId }
 
@@ -63,8 +75,13 @@ export const POST = async (req: Request): Promise<Response> => {
       await payload.create({ collection: 'players', data: { name: request.childName, dateOfBirth: request.dateOfBirth, parent: user.id, account: accountId ?? undefined, branch: branchId ?? undefined }, overrideAccess: true })
     }
 
-    await payload.update({ collection: 'users', id: relId(request.account)!, data: { roles: ['child'], requestedRole: 'child', status: 'approved', branch: branchId ?? undefined }, overrideAccess: true })
+    await payload.update({ collection: 'users', id: accountId, data: { roles: ['child'], requestedRole: 'child', status: 'approved', branch: branchId ?? undefined }, overrideAccess: true })
     await payload.update({ collection: 'child-registrations', id: request.id, data: { status: 'accepted' }, overrideAccess: true })
     return NextResponse.json({ ok: true, deduplicated: Boolean(duplicate) })
-  } catch { return NextResponse.json({ ok: false }, { status: 409 }) }
+  } catch (err) {
+    // Причина не теряется: раньше ошибка глоталась молча (пустой catch), и по
+    // журналу было не понять, почему родителю пришёл 409.
+    payload.logger.error({ err, requestId }, '[account/child-request] не удалось подтвердить заявку')
+    return NextResponse.json({ ok: false }, { status: 409 })
+  }
 }
