@@ -2,7 +2,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 
 import type { TrainingSession } from '../payload-types'
 import { buildPushMessage } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUser } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 import { SCHEDULE_WAVE_CONTEXT_KEY, type ScheduleChangeWave } from './trackSessionChange'
 
@@ -89,16 +89,23 @@ export const fanOutScheduleChange: CollectionAfterChangeHook<TrainingSession> = 
 
         // best-effort пуш поверх in-app очереди (R5). Не источник корректности —
         // ошибка/отсутствие подписки не валит фан-аут; результат пишем для диагностики.
-        try {
-          const pushResult = await sendPushToUser(payload, parentId, pushMessage)
-          await payload.update({
-            collection: 'notifications',
-            id: notif.id,
-            data: { pushSentAt: new Date().toISOString(), pushResult },
-            overrideAccess: true,
-          })
-        } catch (pushErr) {
-          payload.logger.error({ pushErr, sessionId, parentId }, '[fanout] пуш не отправлен (in-app очередь не затронута)')
+        // null — отправка упала: тогда результат не пишем (как было — запись
+        // pushSentAt/pushResult пропускалась, уведомление оставалось без отметки).
+        const pushResult = await pushToUser(payload, parentId, pushMessage, {
+          context: { sessionId },
+          errorText: '[fanout] пуш не отправлен (in-app очередь не затронута)',
+        })
+        if (pushResult != null) {
+          await payload
+            .update({
+              collection: 'notifications',
+              id: notif.id,
+              data: { pushSentAt: new Date().toISOString(), pushResult },
+              overrideAccess: true,
+            })
+            .catch((err) => {
+              payload.logger.error({ err, sessionId, parentId }, '[fanout] результат пуша не записан')
+            })
         }
       } catch (err) {
         payload.logger.error({ err, sessionId, parentId }, '[fanout] не удалось создать уведомление родителю')

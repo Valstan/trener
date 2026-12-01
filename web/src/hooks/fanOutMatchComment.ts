@@ -2,7 +2,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 
 import { groupCoachIds } from '../lib/coaches'
 import { buildMatchCommentMessage } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 
 // Фан-аут комментария к матчу (доводка 09.08): комментарии создавались молча —
@@ -46,11 +46,10 @@ export const fanOutMatchComment: CollectionAfterChangeHook = async ({ doc, opera
     if (!recipients.size) return doc
 
     const message = buildMatchCommentMessage()
-    for (const userId of recipients) {
-      await sendPushToUser(payload, userId, message).catch((pushErr) => {
-        payload.logger.error({ pushErr, userId }, '[match-comment] пуш не отправлен')
-      })
-    }
+    await pushToUsers(payload, recipients, message, {
+      context: { commentId: (doc as { id?: unknown }).id },
+      errorText: '[match-comment] пуш не отправлен',
+    })
   } catch (err) {
     payload.logger.error({ err, commentId: (doc as { id?: unknown }).id }, '[match-comment] фан-аут упал')
   }

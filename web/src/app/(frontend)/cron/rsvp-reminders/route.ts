@@ -3,7 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { buildRsvpReminderMessage } from '@/lib/push/message'
-import { sendPushToUser } from '@/lib/push/send'
+import { pushToUser } from '@/lib/push/fanout'
 import { relId } from '@/lib/relId'
 import { REMINDER_WINDOW_MS, rsvpKey, selectReminderParents, sessionNeedsReminder, type PlayerSlot } from '@/lib/rsvp'
 import { timingSafeEqualStr } from '@/lib/timingSafeEqualStr'
@@ -104,7 +104,13 @@ const handle = async (req: Request): Promise<Response> => {
     const message = buildRsvpReminderMessage()
     let reminders = 0
     for (const parentId of targets) {
-      const result = await sendPushToUser(payload, parentId, message)
+      // 'strict' — поведение прогона сохранено: упавшая отправка валит прогон
+      // (500), отметка «напоминание отправлено» не ставится, systemd повторит.
+      const result = await pushToUser(payload, parentId, message, {
+        context: { sessions: docs.length },
+        errorText: '[cron/rsvp] пуш-напоминание не отправлен',
+        onError: 'strict',
+      })
       if (result === 'ok') reminders++
     }
 

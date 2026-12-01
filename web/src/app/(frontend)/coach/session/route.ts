@@ -6,7 +6,7 @@ import { isCoach, isOwner } from '@/access/roles'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { buildSessionsCreatedMessage } from '@/lib/push/message'
-import { sendPushToUser } from '@/lib/push/send'
+import { pushToUsers } from '@/lib/push/fanout'
 import { relId } from '@/lib/relId'
 import { MAX_OCCURRENCES } from '@/lib/repeatSchedule'
 import { parseSessionBatch, parseSessionCreate, parseSessionPatch } from '@/lib/sessionInput'
@@ -87,7 +87,10 @@ export const POST = async (req: Request): Promise<Response> => {
         ...new Set(players.docs.map((p) => relId(p.parent)).filter((v): v is number => v != null)),
       ]
       const message = buildSessionsCreatedMessage(input.occurrences.length)
-      for (const parentId of parents) await sendPushToUser(payload, parentId, message).catch(() => {})
+      await pushToUsers(payload, parents, message, {
+        context: { groupId: input.groupId },
+        errorText: '[coach/session] пуш родителям о новых тренировках не отправлен',
+      })
       payload.logger.info(
         `[coach/session] group ${input.groupId}: создано ${input.occurrences.length}, пуш ${parents.length} родителям`,
       )

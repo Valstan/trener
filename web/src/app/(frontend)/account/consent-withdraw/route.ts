@@ -6,7 +6,7 @@ import { isParent } from '@/access/roles'
 import { activeDocument } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
 import { buildConsentWithdrawnMessage } from '@/lib/push/message'
-import { sendPushToUser } from '@/lib/push/send'
+import { pushToUsers } from '@/lib/push/fanout'
 import { relId } from '@/lib/relId'
 import { clientMeta } from '@/lib/requestMeta'
 
@@ -108,7 +108,10 @@ export const POST = async (req: Request): Promise<Response> => {
     try {
       const owners = await payload.find({ collection: 'users', where: { roles: { in: ['owner'] } }, depth: 0, limit: 20, pagination: false, overrideAccess: true })
       const message = buildConsentWithdrawnMessage()
-      for (const owner of owners.docs) await sendPushToUser(payload, owner.id, message).catch(() => {})
+      await pushToUsers(payload, owners.docs.map((o) => o.id), message, {
+        context: { userId: user.id },
+        errorText: '[consent-withdraw] пуш владельцам не отправлен',
+      })
     } catch (err) {
       payload.logger.warn({ err }, '[consent-withdraw] пуш владельцам не отправлен')
     }
