@@ -94,6 +94,42 @@ export const classifyToken = (tok: TokenShape, now: number): TokenClass => {
   return { kind: 'invalid' }
 }
 
+// Захват одноразового токена: пометить usedAt ТОЛЬКО если он ещё не погашен.
+//
+// ГОНКА (исправлено). Консьюм был «найди-и-обнови»: сначала find по
+// (tokenHash, usedAt IS NULL), потом update по id. Это ДВЕ операции, и между ними
+// токен успевает погасить кто-то ещё. Два параллельных POST /auth/complete-login
+// с одной ссылки (двойной клик по кнопке входа, две вкладки, «ссылка открылась
+// дважды») оба находили токен неиспользованным, оба его гасили и оба выдавали
+// сессию — одноразовый токен сработал дважды. Для login это две сессии одного
+// аккаунта (ссылка из письма перестаёт быть «одной ссылкой»); для invite —
+// второй родитель успевал пройти онбординг по уже погашенной ссылке.
+//
+// Теперь захват АТОМАРНЫЙ: сама запись несёт условие «usedAt ещё пуст» —
+// UPDATE ... WHERE used_at IS NULL RETURNING *. Postgres применяет её к строке
+// ровно один раз: выиграл один, второй получил 0 строк и отказ.
+//
+// Почему адаптерный API, а не публичный payload.update: публичный bulk-update
+// устроен как «найти по where → обновить каждый найденный документ по id», то
+// есть условие относится к ПОИСКУ, а не к записи, и две параллельные заявки
+// проходят его обе. Атомарное условие (options.atomic) есть только у адаптера.
+//
+// Что важно для выбора поля: `usedAt` — обычная дата в основной таблице
+// коллекции. Связь (relationship) в атомарном пути НЕ пишется (она живёт в
+// таблице *_rels), поэтому таким способом можно гасить только плоские поля.
+const claimToken = async (payload: Payload, tokenId: number | string): Promise<boolean> => {
+  const now = new Date().toISOString()
+  const claimed: unknown = await payload.db.updateOne({
+    collection: 'login-tokens',
+    where: { and: [{ id: { equals: tokenId } }, { usedAt: { exists: false } }] },
+    // updatedAt — тоже: публичный update ставил его сам, а адаптерная запись
+    // обходит слой Payload и оставила бы метку времени прежней.
+    data: { usedAt: now, updatedAt: now },
+    options: { atomic: true },
+  })
+  return Boolean(claimed)
+}
+
 // АВТОРИТЕТНЫЙ консьюм magic-link-токена. Находит валидный токен, определяет его тип
 // и помечает использованным (single-use) — но ТОЛЬКО если токен действительно
 // консьюмабелен (login или invite-accept), чтобы зонд join-ссылкой её не сжигал.
@@ -129,13 +165,10 @@ export const consumeLoginToken = async (
   const cls = classifyToken(tok, Date.now())
   if (cls.kind === 'invalid') return { ok: false }
 
-  // single-use: гасим токен.
-  await payload.update({
-    collection: 'login-tokens',
-    id: tok.id,
-    data: { usedAt: new Date().toISOString() },
-    overrideAccess: true,
-  })
+  // Захват: погасить ТОЛЬКО если ещё не погашен. Проиграл — токен уже израсходован
+  // параллельным запросом, отдаём отказ (как при последовательном повторе).
+  const claimed = await claimToken(payload, tok.id)
+  if (!claimed) return { ok: false }
 
   return cls.kind === 'invite'
     ? { ok: true, kind: 'invite', email: cls.email, playerId: cls.playerId }
