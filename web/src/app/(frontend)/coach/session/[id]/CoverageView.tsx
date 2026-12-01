@@ -29,8 +29,10 @@ export const CoverageView = ({
       const data = (await res.json()) as { ok?: boolean } & CoverageResult
       if (res.ok && data.ok)
         setCov({ wave: data.wave, summary: data.summary, unreachable: data.unreachable, rsvp: data.rsvp })
-    } catch {
-      // молча — оставляем прежние данные
+    } catch (err) {
+      // Не молча: без этого отсутствие живого эндпоинта было не видно НИКОМУ —
+      // экран стоял на старых цифрах и выглядел живым (промт КАРМАНА #523).
+      console.warn('[coverage] живое обновление не пришло — оставляем прежние данные', err)
     }
     setRefreshing(false)
   }, [sessionId])

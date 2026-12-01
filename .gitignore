@@ -37,6 +37,10 @@ Thumbs.db
 # Test / coverage
 coverage/
 .nyc_output/
+# …но каталог МАРШРУТА приложения /coach/coverage — не отчёт о покрытии: без
+# исключения он молча игнорировался бы Git, и маршрута не было бы в репозитории
+# (промт КАРМАНА #523: эндпоинт живого обновления coverage тренера).
+!web/src/app/(frontend)/coach/coverage/
 
 # AI-агенты — общие команды/настройки коммитим, локальные кэши и сессии нет
 .claude/settings.local.json
