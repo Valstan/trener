@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from 'react'
 
+import { formatRuDateTime } from '@/lib/formatDate'
+
 export type FeedItem = {
   id: number
   title: string
@@ -12,13 +14,6 @@ export type FeedItem = {
 }
 
 const LS_KEY = 'trener.announcements.lastSeen'
-
-const fmt = (iso: string | null): string => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
-}
 
 // Лента объявлений родителя. «Новое» — клиентский маркер (F6): сравниваем publishedAt
 // с last-seen в localStorage, без серверной per-user строки. На маунте показываем
@@ -71,7 +66,7 @@ export const AnnouncementsFeed = ({ items }: { items: FeedItem[] }) => {
               {isNew(a.publishedAt) && <span className="dot" aria-hidden />}
               {a.title}
             </strong>
-            <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{fmt(a.publishedAt)}</span>
+            <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{formatRuDateTime(a.publishedAt)}</span>
           </div>
           {a.groupName && <div className="muted small">{a.groupName}</div>}
           <p className="pre">{a.body}</p>

@@ -22,6 +22,10 @@ const REL_ID_HOME = 'lib/relId.ts'
 const CLIENT_IP_HOME = 'lib/requestMeta.ts'
 const COACHES_HOME = 'lib/coaches.ts'
 const CLEANUP_HOME = 'hooks/cleanupRelations.ts'
+const SERVER_BASE_HOME = 'lib/serverBase.ts'
+const EMAIL_ADDRESS_HOME = 'lib/emailAddress.ts'
+const FORMAT_DATE_HOME = 'lib/formatDate.ts'
+const SITE_URL_HOME = 'lib/site.ts'
 
 const walk = (dir: string): string[] => {
   const out: string[] = []
@@ -41,6 +45,16 @@ const sources = (): { rel: string; code: string }[] =>
       rel: relative(SRC, file).split(sep).join('/'),
       code: readFileSync(file, 'utf8'),
     }))
+
+/**
+ * Исходники без тестов — для проверок «инлайновой копии правила нет».
+ *
+ * Тест-файлы исключены СОЗНАТЕЛЬНО: тест вправе проверять форму строки своими
+ * словами (например, что ссылка `mailto:` — это адрес с @ и без пробелов), и такая
+ * проверка не является копией правила. Копия правила в ПРОДАКШН-коде — вот что ловим.
+ */
+const prodSources = (): { rel: string; code: string }[] =>
+  sources().filter(({ rel }) => !rel.endsWith('.test.ts') && !rel.endsWith('.test.tsx'))
 
 /**
  * Свой разбор связи id в ternar'е: `typeof x === 'object' ? … x.id : …`.
@@ -123,6 +137,98 @@ describe('канон правил — в одном месте (ADR-0011)', () =
       .filter(({ rel }) => rel.startsWith('hooks/'))
       .filter(({ rel }) => rel !== CLEANUP_HOME)
       .filter(({ code }) => /payload\.delete\(\{/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  // ─── Мелкие каноны (промт КАРМАНА #523) ──────────────────────────────────────
+  //
+  // Пять правил, каждое из которых было скопировано в несколько файлов. Копии
+  // разошлись бы при первой же правке формата/дефолта — и разошлись бы тихо.
+  // Ниже — и «определено ровно в одном месте», и «инлайновой копии правила нет»
+  // (вторая проверка ловит возврат копии не через канон, а мимо него).
+
+  it('база сервера для ссылок определена ровно в одном месте — lib/serverBase.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== SERVER_BASE_HOME)
+      .filter(({ code }) => /const\s+serverBase\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии «базы сервера» нет (NEXT_PUBLIC_SERVER_URL || localhost)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== SERVER_BASE_HOME)
+      .filter(({ code }) => code.includes("NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'"))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('публичный адрес сайта определён ровно в одном месте — lib/site.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== SITE_URL_HOME)
+      .filter(({ code }) => /const\s+SITE_URL\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии публичного адреса нет (sitemap/robots читают SITE_URL)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== SITE_URL_HOME)
+      .filter(({ code }) => code.includes("process.env.NEXT_PUBLIC_SERVER_URL || 'https://"))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('проверка «похоже на email» определена ровно в одном месте — lib/emailAddress.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== EMAIL_ADDRESS_HOME)
+      .filter(({ code }) => /const\s+looksLikeEmail\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой проверки «похоже на email» нет (regex-литерал с @ вне канона)', () => {
+    // Regex-литерал вида /^…@…/ — это и есть инлайновая копия проверки адреса.
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== EMAIL_ADDRESS_HOME)
+      .filter(({ code }) => /\/\^[^\/\n]*@[^\/\n]*\//.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('формат даты определён ровно в одном месте — lib/formatDate.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
+      .filter(({ code }) => /const\s+formatRuDate\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии длинной даты нет (toLocaleDateString ru-RU с годом)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
+      .filter(({ code }) =>
+        code.includes("toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })"),
+      )
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('формат даты со временем определён ровно в одном месте — lib/formatDate.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
+      .filter(({ code }) => /const\s+formatRuDateTime\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии даты со временем нет (toLocaleString ru-RU с часом и минутой)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
+      .filter(({ code }) =>
+        code.includes("toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })"),
+      )
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })

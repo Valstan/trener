@@ -7,6 +7,7 @@ import React from 'react'
 
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
 import { feeForGroup, formatFee } from '@/lib/fee'
+import { formatRuDate } from '@/lib/formatDate'
 import { sumAmounts } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
 import { STATUS_VIEW, subscriptionStatus } from '@/lib/subscriptionStatus'
@@ -18,12 +19,6 @@ import { AppShell, staffTabs } from '../../../../components/AppShell'
 // родитель видели ровно одну (последнюю) запись — «сколько заплачено за сезон» и
 // «кто отметил вон ту оплату» ответа не имели.
 export const dynamic = 'force-dynamic'
-
-const fmtDate = (iso: string | null | undefined): string => {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
-}
 
 const PlayerPaymentsPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   const payload = await getPayload({ config })
@@ -97,11 +92,11 @@ const PlayerPaymentsPage = async ({ params }: { params: Promise<{ id: string }> 
             <article key={s.id} className="card stack-sm">
               <div className="row-between" style={{ alignItems: 'baseline' }}>
                 <strong>{s.amount != null ? formatFee(s.amount) : 'сумма не указана'}</strong>
-                <span className="muted small">записано {fmtDate(s.createdAt)}</span>
+                <span className="muted small">записано {formatRuDate(s.createdAt)}</span>
               </div>
               <span className="muted small">
-                Период: {s.paidFrom ? `${fmtDate(s.paidFrom)} — ` : 'по '}
-                {fmtDate(s.paidUntil)}
+                Период: {s.paidFrom ? `${formatRuDate(s.paidFrom)} — ` : 'по '}
+                {formatRuDate(s.paidUntil)}
               </span>
               <span className="muted small">
                 Отметил: {recorderName.get(relId(s.recordedBy) ?? -1) ?? 'неизвестно (запись до аудита)'}

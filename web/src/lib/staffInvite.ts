@@ -3,6 +3,8 @@
 // владелец придумывал его и передавал руками в мессенджере. Здесь вход тот же, что
 // у родителей: ссылка на email.
 
+import { looksLikeEmail } from '@/lib/emailAddress'
+
 export type StaffInviteInput = {
   email: string
   name: string
@@ -15,9 +17,9 @@ export type StaffInviteInput = {
 
 const MAX_NAME = 120
 
-// Намеренно нестрогая проверка: единственный смысл — не пустить в очередь отправки
-// заведомый мусор. Настоящая проверка адреса — само письмо, которое или дойдёт, или нет.
-const looksLikeEmail = (v: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
+// Проверка адреса — общий канон (web/src/lib/emailAddress.ts): намеренно нестрогая,
+// единственный смысл — не пустить в очередь отправки заведомый мусор. Настоящая
+// проверка адреса — само письмо, которое или дойдёт, или нет.
 
 export const parseStaffInvite = (raw: unknown): StaffInviteInput | null => {
   if (typeof raw !== 'object' || raw === null) return null

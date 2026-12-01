@@ -7,6 +7,7 @@ import Link from 'next/link'
 
 import { isParent, isPending } from '@/access/roles'
 import { feeForGroup, formatFee } from '@/lib/fee'
+import { formatRuDate } from '@/lib/formatDate'
 import { sumAmounts } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
 import { STATUS_VIEW, subscriptionStatus } from '@/lib/subscriptionStatus'
@@ -19,12 +20,6 @@ import { CopyDetails } from './CopyDetails'
 // сколько) + помощник оплаты — реквизиты филиала, копирование в буфер, ссылка
 // на форму оплаты. Деньги через приложение не ходят.
 export const dynamic = 'force-dynamic'
-
-const fmtDate = (iso: string | null | undefined): string => {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
-}
 
 const ParentPaymentsPage = async () => {
   const payload = await getPayload({ config })
@@ -145,7 +140,7 @@ const ParentPaymentsPage = async () => {
                 <div className="muted small">
                   {status === 'none'
                     ? 'Оплата пока не отмечена'
-                    : `Оплачено по ${fmtDate(sub?.paidUntil)}`}
+                    : `Оплачено по ${formatRuDate(sub?.paidUntil)}`}
                   {sub?.amount != null ? ` · прошлый платёж ${formatFee(sub.amount)}` : ''}
                 </div>
               </article>
@@ -167,7 +162,7 @@ const ParentPaymentsPage = async () => {
                     <span>{s.amount != null ? formatFee(s.amount) : '—'}</span>
                   </div>
                   <span className="muted small">
-                    Оплачено {s.paidFrom ? `с ${fmtDate(s.paidFrom)} ` : ''}по {fmtDate(s.paidUntil)}
+                    Оплачено {s.paidFrom ? `с ${formatRuDate(s.paidFrom)} ` : ''}по {formatRuDate(s.paidUntil)}
                     {s.note ? ` · ${s.note}` : ''}
                   </span>
                 </article>

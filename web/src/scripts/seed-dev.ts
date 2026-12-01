@@ -24,6 +24,7 @@ import { getPayload } from 'payload'
 import config from '../payload.config'
 import { createLoginToken } from '../lib/auth/magicLink'
 import { CONSENT_POLICY_VERSION } from '../lib/consent'
+import { serverBase } from '../lib/serverBase'
 
 // ─── Предохранитель: только dev-БД ───────────────────────────────────────────
 // Прод-БД называется `trener`; dev — `trener_dev`. Требуем подстроку и запрещаем
@@ -712,7 +713,9 @@ if (existingQ.totalDocs === 0) {
 }
 
 // ─── Свежие ссылки входа (magic-link, 30 мин) ──────────────────────────────────
-const base = (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000').replace(/\/+$/, '')
+// База — общий канон (web/src/lib/serverBase.ts); относительный импорт, потому что
+// `payload run` не разрешает алиас `@/`.
+const base = serverBase()
 const linkFor = async (email: string): Promise<string> => {
   const raw = await createLoginToken(payload, email)
   return raw ? `${base}/auth/verify?token=${encodeURIComponent(raw)}` : '(не удалось создать токен)'

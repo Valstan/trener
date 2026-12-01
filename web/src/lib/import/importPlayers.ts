@@ -4,17 +4,18 @@ import { adminBranchId, isCoach, isFullOwner } from '@/access/roles'
 import { createInviteToken } from '@/lib/auth/invite'
 import { branchCanAcceptConsents } from '@/lib/legal'
 import { sendPlayerJoinEmail } from '@/lib/email/magicLinkEmail'
+import { looksLikeEmail } from '@/lib/emailAddress'
 import { relId } from '@/lib/relId'
+import { serverBase } from '@/lib/serverBase'
 
-import { looksLikeEmail, normalizeSpaces, parsePlayersCsv } from './parsePlayersCsv'
+import { normalizeSpaces, parsePlayersCsv } from './parsePlayersCsv'
 
 // Оркестратор массового импорта детей (п.6 аудита): белый список групп по роли,
 // матчинг групп по имени, дедуп против БД, preview/apply, выпуск join-ссылок,
 // письма. Создаёт ТОЛЬКО players (имя+группа) — родитель заводится сам через
 // /join → /onboarding/consent, 152-ФЗ-согласие не обходится.
-
-const serverBase = (): string =>
-  (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000').replace(/\/+$/, '')
+//
+// База для join-ссылки — общий канон (web/src/lib/serverBase.ts).
 
 // Роли берём структурно (как Roleish в access/roles) — lib тестируется мок-payload'ом.
 type ImportUser = {

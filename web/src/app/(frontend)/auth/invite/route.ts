@@ -6,15 +6,13 @@ import { hasRole } from '@/access/roles'
 import { createInviteToken } from '@/lib/auth/invite'
 import { branchCanAcceptConsents } from '@/lib/legal'
 import { relId } from '@/lib/relId'
+import { serverBase } from '@/lib/serverBase'
 
 // POST { playerId } → join-ссылка для приглашения родителя. Только персонал, и тренер —
 // только для детей СВОИХ групп: проверяем не флагом роли, а попыткой прочитать Player
 // ПОД ролью вызывающего (overrideAccess:false) — это переиспользует скоупинг #015
 // (readPlayers вернёт ребёнка тренеру лишь если он в его группе).
 export const dynamic = 'force-dynamic'
-
-const serverBase = (): string =>
-  (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000').replace(/\/+$/, '')
 
 export const POST = async (req: Request): Promise<Response> => {
   let playerId: number | string = ''

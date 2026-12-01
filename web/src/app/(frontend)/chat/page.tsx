@@ -9,6 +9,7 @@ import React from 'react'
 import { adminBranchId, isChild, isCoach, isFullOwner, isOwner, isParent, isPending } from '@/access/roles'
 import { allowedChatTargets } from '@/access/chatScope'
 import { readMomentsByTopic } from '@/lib/chatRead'
+import { formatRuDateTime } from '@/lib/formatDate'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 
@@ -24,12 +25,7 @@ export const metadata: Metadata = {
   title: 'Чат — Футбольная школа',
 }
 
-const fmtWhen = (iso: string | null | undefined): string => {
-  if (!iso) return 'пока пусто'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return 'пока пусто'
-  return d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
-}
+const fmtWhen = (iso: string | null | undefined): string => formatRuDateTime(iso) || 'пока пусто'
 
 const ChatPage = async () => {
   const payload = await getPayload({ config })

@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { createLoginToken } from '@/lib/auth/magicLink'
 import { generateRawToken } from '@/lib/auth/tokens'
 import { sendLoginEmail } from '@/lib/email/magicLinkEmail'
+import { looksLikeEmail } from '@/lib/emailAddress'
 import { rateLimit } from '@/lib/rateLimit'
 
 export const POST = async (req: Request): Promise<Response> => {
@@ -16,7 +17,7 @@ export const POST = async (req: Request): Promise<Response> => {
   const body = await req.json().catch(() => null) as { email?: unknown } | null
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
   const generic = NextResponse.json({ ok: true })
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return generic
+  if (!looksLikeEmail(email)) return generic
   try {
     const payload = await getPayload({ config })
     const found = await payload.find({ collection: 'users', where: { email: { equals: email } }, limit: 1, overrideAccess: true })

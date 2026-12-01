@@ -7,6 +7,7 @@ import Link from 'next/link'
 
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
 import { feeForGroup, formatFee } from '@/lib/fee'
+import { formatRuDate } from '@/lib/formatDate'
 import { loadOwnerBranch } from '@/lib/ownerBranch'
 import { collectedInMonth, debtSummary, monthOf } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
@@ -20,12 +21,6 @@ import { PaymentForm } from './PaymentForm'
 // = максимальный paidUntil) + форма записи оплаты. Запись — владелец и админ
 // филиала. Тренер оплату не видит. Деньги через приложение не ходят.
 export const dynamic = 'force-dynamic'
-
-const fmtDate = (iso: string | null | undefined): string => {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
-}
 
 const CoachPaymentsPage = async ({ searchParams }: { searchParams: Promise<{ month?: string; filter?: string }> }) => {
   const payload = await getPayload({ config })
@@ -179,7 +174,7 @@ const CoachPaymentsPage = async ({ searchParams }: { searchParams: Promise<{ mon
               </div>
               <div className="muted small">
                 {groupNameById.get(relId(player.group) ?? -1) ?? 'Без группы'}
-                {status === 'none' ? ' · оплата не отмечена' : ` · оплачено по ${fmtDate(sub?.paidUntil)}`}
+                {status === 'none' ? ' · оплата не отмечена' : ` · оплачено по ${formatRuDate(sub?.paidUntil)}`}
                 {fee != null ? ` · абонемент ${formatFee(fee)}` : ''}
               </div>
               {sub?.note && <div className="muted small">{sub.note}</div>}
