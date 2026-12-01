@@ -1,4 +1,4 @@
-import type { CollectionAfterChangeHook } from 'payload'
+import type { CollectionAfterChangeHook, Payload } from 'payload'
 
 import { buildPaymentMessage } from '../lib/push/message'
 import { sendPushToUser } from '../lib/push/send'
@@ -11,15 +11,33 @@ import { relId } from '../lib/relId'
 // Адресат — ВТОРАЯ сторона: реплика родителя → владелец и админ филиала нити;
 // реплика бухгалтерии → родитель. Push-only, без ack. R4: ни суммы, ни текста в
 // payload — только зов открыть раздел.
+
+// Демо-изоляция (D-029/#166): демо-реплика не уведомляет НИКОГО живого. Получатели
+// здесь — не члены группы (их sendPushToUser отсеял бы по target.demo), а
+// ГЛОБАЛЬНО `roles:['owner']` без фильтра филиала/демо → в наборе есть живой
+// владелец, и sendPushToUser его не режет (проверяет только адресата).
+//
+// Раньше глушитель смотрел ТОЛЬКО на doc.demoGuest — его ставит хук demoGuestLimit
+// для витринного гостя (посетителя демо-тура). Но ночной демо-сид
+// (lib/demo/seedDemo.ts) пишет платёжные сообщения через Local API без user →
+// demoGuest=false, и демо-реплика родителя уходила пушем ЖИВОМУ владельцу
+// («Вопрос по оплате»). Поле не годилось как признак «это демо».
+//
+// Правило вместо этого: демо ↔ демо, живой ↔ живой. Признак берём у ИСТОЧНИКА
+// (автор реплики), а у получателей сверяем с ним — то же правило, что в
+// fanOutRegistration (там получатели отбираются по `demo` источника).
+const isDemoUser = async (payload: Payload, id: number | null): Promise<boolean> => {
+  if (id == null) return false
+  const user = await payload
+    .findByID({ collection: 'users', id: Number(id), depth: 0, overrideAccess: true })
+    .catch(() => null)
+  return Boolean(user?.demo)
+}
+
 export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, operation, req }) => {
   if (operation !== 'create') return doc
 
-  // Демо-режим (D-029/#166): реплика демо-гостя не уведомляет НИКОГО живого. Получатели
-  // здесь — не члены группы (которых sendPushToUser отсеял бы по target.demo), а
-  // ГЛОБАЛЬНО `roles:['owner']` без фильтра филиала/демо → в наборе живой владелец, и
-  // sendPushToUser его не режет (проверяет только адресата, а живой владелец не demo).
-  // Поэтому глушим у источника: демо-сообщение (demoGuest:true, ставит demoGuestLimit)
-  // не порождает фан-аут вовсе. Симметрично глушителям push/email изоляции демо (#141).
+  // Реплика витринного гостя — фан-аута нет вовсе (демо-изоляция, D-029/#166).
   if ((doc as { demoGuest?: boolean }).demoGuest) return doc
 
   const { payload } = req
@@ -34,9 +52,18 @@ export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, ope
       .catch(() => null)
     if (!thread) return doc
 
+    const parentId = relId(thread.parent)
+    // Демо-признак нити (её родителя) и её автора. Обычно это один и тот же
+    // человек — реплику родителя пишет он сам, — поэтому лишнего запроса нет.
+    const parentDemo = await isDemoUser(payload, parentId)
+    const authorDemo =
+      authorId != null && authorId !== parentId ? await isDemoUser(payload, authorId) : parentDemo
+
     const recipients = new Set<number>()
     if (fromStaff) {
-      const parentId = relId(thread.parent)
+      // Бухгалтерия → родитель. Демо-персонал не должен писать ЖИВОЙ нити:
+      // иначе пуш уйдёт живому родителю (утечка витрины в живой чат).
+      if (authorDemo !== parentDemo) return doc
       if (parentId != null) recipients.add(Number(parentId))
     } else {
       const branchId = relId(thread.branch)
@@ -53,7 +80,13 @@ export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, ope
         pagination: false,
         overrideAccess: true,
       })
-      for (const u of staff.docs) recipients.add(u.id)
+      for (const u of staff.docs) {
+        // Демо-реплика → только демо-персонал; живая реплика → только живой.
+        // Сверяем здесь, а не в where: null в users.demo (поле с defaultValue
+        // false, но вдруг) считаем живым — ровно как isDemo() в access/roles.ts.
+        if (Boolean(u.demo) !== authorDemo) continue
+        recipients.add(u.id)
+      }
     }
     if (authorId != null) recipients.delete(Number(authorId))
     if (!recipients.size) return doc
