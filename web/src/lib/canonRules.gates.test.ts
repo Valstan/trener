@@ -26,6 +26,7 @@ const SERVER_BASE_HOME = 'lib/serverBase.ts'
 const EMAIL_ADDRESS_HOME = 'lib/emailAddress.ts'
 const FORMAT_DATE_HOME = 'lib/formatDate.ts'
 const SITE_URL_HOME = 'lib/site.ts'
+const OWNERS_HOME = 'lib/push/owners.ts'
 
 const walk = (dir: string): string[] => {
   const out: string[] = []
@@ -76,6 +77,36 @@ const stripComments = (code: string): string =>
  * гейт на regex-литерал её не видел (промт КАРМАНА #537).
  */
 const INLINE_AT_CHECK = /(?:includes|indexOf|lastIndexOf)\s*\(\s*['"`]@['"`]\s*\)/
+
+/**
+ * Инлайновая копия правила демо-изоляции адресатов: сравнение «природа адресата =
+ * природа источника», написанное мимо канона (lib/push/owners.ts).
+ *
+ * Две формы копии:
+ *   • where-клоза `demo: { equals: <не-литерал> }` — признак источника в запросе;
+ *   • сравнение `u.demo !== <признак источника>` / `u.demo === …`.
+ *
+ * Литерал `demo: { equals: true }` — НЕ копия: это обычный фильтр «только демо»,
+ * а не сравнение с природой источника.
+ */
+const INLINE_NATURE_COMPARE = /\.demo\s*(?:===|!==)/
+
+/**
+ * Есть ли в коде where-клоза `demo: { equals: <не-литерал> }`.
+ *
+ * Значение вырезается и сверяется КОДОМ, а не regexp'ом с negative lookahead:
+ * в lookahead `\\s*` откатывается назад, и «equals: true» проходит как «не
+ * литерал» (проверено: гейт ловил demo/login и seedDemo — а там ровно «true»).
+ */
+const hasInlineNatureWhere = (code: string): boolean => {
+  const re = /demo:\s*\{\s*equals:\s*([^}]*)\}/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code)) !== null) {
+    const value = match[1].trim()
+    if (value !== 'true' && value !== 'false') return true
+  }
+  return false
+}
 
 /**
  * Свой разбор связи id в ternar'е: `typeof x === 'object' ? … x.id : …`.
@@ -233,8 +264,22 @@ describe('канон правил — в одном месте (ADR-0011)', () =
     expect(offenders).toEqual([])
   })
 
-  it('формат даты определён ровно в одном месте — lib/formatDate.ts', () => {
-    const offenders = sources()
+  it('правило демо-изоляции адресатов определено ровно в одном месте — lib/push/owners.ts', () => {
+    // «Природа адресата = природа источника» (демо ↔ демо, живой ↔ живой).
+    // Правило было написано в трёх местах, и в двух из них — НЕ написано вовсе:
+    // из-за этого публичный посетитель витрины (демо-родитель) отзывом согласия
+    // будил ЖИВОГО владельца пушем (D-029/#166).
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== OWNERS_HOME)
+      .filter(({ code }) => {
+        const stripped = stripComments(code)
+        return hasInlineNatureWhere(stripped) || INLINE_NATURE_COMPARE.test(stripped)
+      })
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('формат даты определён ровно в одном месте — lib/formatDate.ts', () => {    const offenders = sources()
       .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
       .filter(({ code }) => /const\s+formatRuDate\b/.test(code))
       .map(({ rel }) => rel)

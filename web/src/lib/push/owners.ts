@@ -1,0 +1,60 @@
+import type { Payload } from 'payload'
+
+// КАНОН «кому шлём пуш о событии, касающемся всей сети» (ADR-0011: одно правило —
+// одно место).
+//
+// Правило демо-изоляции адресатов: ДЕМО-событие → только демо-персонал,
+// ЖИВОЕ событие → только живой персонал.
+//
+// Почему отбирать надо у ИСТОЧНИКА, а не у адресата: набор владельцев сети
+// ГЛОБАЛЬНЫЙ (`roles:['owner']`, без фильтра по филиалу и без фильтра по демо),
+// поэтому в нём есть и живой владелец, и демо-владелец. `sendPushToUser`
+// отсекает только АДРЕСАТА-демо (у него `users.demo`), а ЖИВОЙ владелец проходит
+// как ни в чём не бывало — и получал пуш о событии витрины.
+//
+// Демо-визитёр публичной витрины (/demo → роль «родитель») дожигался этого так:
+// демо-родитель — обычный пользователь с `demo: true` и записанным согласием
+// (его заводит ночной демо-сид, lib/demo/seedDemo.ts). На экране «Аккаунт» ему
+// показывается кнопка «Отозвать согласие» (app/(frontend)/account/page.tsx), и
+// отзыв уходил пушем ЖИВОМУ владельцу: «родитель отозвал согласие» — ложная
+// тревога по 152-ФЗ от публичного гостя.
+//
+// То же правило уже было применено в двух местах (fanOutPaymentMessage,
+// fanOutRegistration) — но написано там СВОИМИ словами, а в двух маршрутах
+// (/account/consent-withdraw, /onboarding/role/select) его не было вовсе.
+//
+// null в users.demo (поле boolean DEFAULT false, но вдруг) считаем живым —
+// ровно как isDemo() в access/roles.ts.
+
+/**
+ * Совпадает ли «природа» адресата с природой источника события.
+ *
+ * @param userDemo  признак демо у адресата (users.demo)
+ * @param sourceDemo признак демо у источника события
+ */
+export const sameNature = (
+  userDemo: boolean | null | undefined,
+  sourceDemo: boolean,
+): boolean => Boolean(userDemo) === sourceDemo
+
+/**
+ * Владельцы сети — адресаты пуша о событии, которое касается всей сети
+ * (заявка на вход, отзыв согласия).
+ *
+ * Демо-изоляция применяется ЗДЕСЬ, у источника: демо-событие уходит только
+ * демо-владельцам, живое — только живым. Служебное чтение — overrideAccess (G90).
+ */
+export const networkOwners = async (
+  payload: Payload,
+  sourceDemo: boolean,
+): Promise<number[]> => {
+  const owners = await payload.find({
+    collection: 'users',
+    where: { roles: { in: ['owner'] } },
+    depth: 0,
+    limit: 20,
+    pagination: false,
+    overrideAccess: true,
+  })
+  return owners.docs.filter((o) => sameNature(o.demo, sourceDemo)).map((o) => o.id)
+}

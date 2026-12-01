@@ -2,6 +2,7 @@ import type { CollectionAfterChangeHook, Payload } from 'payload'
 
 import { buildPaymentMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
+import { sameNature } from '../lib/push/owners'
 import { relId } from '../lib/relId'
 
 // Фан-аут сообщения в платёжном диалоге (доводка 09.08): раньше нить не уведомляла
@@ -82,9 +83,9 @@ export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, ope
       })
       for (const u of staff.docs) {
         // Демо-реплика → только демо-персонал; живая реплика → только живой.
-        // Сверяем здесь, а не в where: null в users.demo (поле с defaultValue
-        // false, но вдруг) считаем живым — ровно как isDemo() в access/roles.ts.
-        if (Boolean(u.demo) !== authorDemo) continue
+        // Правило «природа адресата = природа источника» — в каноне
+        // (lib/push/owners.ts); здесь оно применено к набору персонала нити.
+        if (!sameNature(u.demo, authorDemo)) continue
         recipients.add(u.id)
       }
     }

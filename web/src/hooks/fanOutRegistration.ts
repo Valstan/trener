@@ -7,6 +7,7 @@ import {
   buildRegistrationSubmittedMessage,
 } from '../lib/push/message'
 import { pushToUser, pushToUsers } from '../lib/push/fanout'
+import { networkOwners } from '../lib/push/owners'
 import { relId } from '../lib/relId'
 
 // Заявка демо-тур, если демо-аккаунт (ребёнок) или предложенный родитель — демо-пользователь.
@@ -44,21 +45,15 @@ export const fanOutRegistration: CollectionAfterChangeHook<ChildRegistration> = 
 
   try {
     if (doc.status === 'owner_review') {
-      // Демо-изоляция (D-029/#155, та же логика, что в fanOutPaymentMessage):
-      // набор владельцев тут ГЛОБАЛЬНЫЙ (`roles:['owner']` без фильтра филиала/демо),
-      // поэтому sendPushToUser живого владельца НЕ режет — режем у источника.
-      // Заявка демо-тур → только демо-владельцам; живая заявка → только живым.
+      // Демо-изоляция (D-029/#155): набор владельцев тут ГЛОБАЛЬНЫЙ
+      // (`roles:['owner']` без фильтра филиала/демо), поэтому sendPushToUser живого
+      // владельца НЕ режет — режем у источника. Заявка демо-тур → только
+      // демо-владельцам; живая заявка → только живым. Правило — в каноне
+      // (lib/push/owners.ts), как и в fanOutPaymentMessage.
       const demo = await isDemoActor(payload, doc)
-      const owners = await payload.find({
-        collection: 'users',
-        where: { and: [{ roles: { in: ['owner'] } }, { demo: { equals: demo } }] },
-        depth: 0,
-        limit: 20,
-        pagination: false,
-        overrideAccess: true,
-      })
+      const owners = await networkOwners(payload, demo)
       const message = buildRegistrationSubmittedMessage()
-      await pushToUsers(payload, owners.docs.map((o) => o.id), message, {
+      await pushToUsers(payload, owners, message, {
         context: { registrationId: doc.id },
         errorText: '[registration] пуш владельцам не отправлен',
       })
