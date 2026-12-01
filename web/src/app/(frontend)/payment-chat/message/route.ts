@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { adminBranchId, isOwner, isParent } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
-import { relId } from '@/lib/relId'
+import { parentBranchIds } from '@/lib/paymentBranch'
 
 export const POST = async (req: Request): Promise<Response> => {
   const payload = await getPayload({ config })
@@ -22,12 +22,12 @@ export const POST = async (req: Request): Promise<Response> => {
   if (isParent(user) && !thread) {
     const branchId = Number(raw?.branchId)
     if (!Number.isInteger(branchId)) return NextResponse.json({ ok: false }, { status: 400 })
-    const children = await payload.find({ collection: 'players', where: { parent: { equals: user.id } }, depth: 1, limit: 100, overrideAccess: true })
-    const ownsBranch = children.docs.some((child) => {
-      const group = typeof child.group === 'object' ? child.group : null
-      return relId(group?.branch) === branchId
-    })
-    if (!ownsBranch) return NextResponse.json({ ok: false }, { status: 403 })
+    // Филиалы родителя — тот же резолв, что у страницы parent/payment-chat
+    // (lib/paymentBranch.ts): филиал группы ребёнка ?? собственный филиал ребёнка.
+    // Раньше здесь брался только филиал группы, и ребёнок без группы получал 403
+    // при отправке из формы, которую страница ему показала (бэклог п.16).
+    const branchIds = await parentBranchIds(payload, user.id)
+    if (!branchIds.includes(branchId)) return NextResponse.json({ ok: false }, { status: 403 })
     const existing = await payload.find({ collection: 'payment-threads', where: { and: [{ parent: { equals: user.id } }, { branch: { equals: branchId } }] }, depth: 0, limit: 1, overrideAccess: true })
     // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
     try {

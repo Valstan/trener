@@ -7,7 +7,8 @@
 // школы. Здесь scope'ы разведены: school-флаг открывает только school-темы.
 //
 // owner — всюду; гейт «своя группа у тренера» ещё жёстче этого правила (targets.groups
-// у тренера — все группы его филиалов) и живёт в guardTopicGroup (beforeValidate).
+// у тренера — его СОБСТВЕННЫЕ группы, см. staffScope в access/roles.ts) и живёт в
+// guardTopicGroup (beforeValidate).
 
 export type TopicTargets = {
   owner: boolean

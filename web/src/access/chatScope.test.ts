@@ -20,7 +20,10 @@ describe('chat scopes', () => {
 
   it('демо-owner НЕ получает school:true — падает в branch-скоуп своего демо-филиала, БЕЗ school (D-029/C1)', async () => {
     const demoOwner = { id: 1, roles: ['owner'], demo: true, branch: 7 }
-    const where = await chatScopeForUser({ user: demoOwner, payload: { find: vi.fn() } } as never)
+    // find отдаёт группы демо-филиала: лестница staffScope спрашивает их и для
+    // демо-владельца — он скоуплен своим филиалом, как branch-admin.
+    const find = vi.fn().mockResolvedValue({ docs: [] })
+    const where = await chatScopeForUser({ user: demoOwner, payload: { find } } as never)
     // Живая «Вся школа» демо-анониму не видна: school-клауза не добавляется вовсе,
     // не только "school: false" — тур не должен читать чужой реальный чат.
     expect(where).toEqual({ or: [{ and: [{ scope: { equals: 'branch' } }, { branch: { in: [7] } }] }] })
@@ -50,6 +53,21 @@ describe('chat scopes', () => {
       ],
     })
   })
+
+  it('админ филиала видит групповые темы СВОЕГО филиала (бэклог п.14: 404 на только что созданной теме)', async () => {
+    const find = vi.fn().mockResolvedValue({ docs: [{ id: 21 }] })
+    const admin = { id: 7, roles: ['admin'], branch: 2 }
+    const where = await chatScopeForUser({ user: admin, payload: { find } } as never)
+    // Раньше у branch-admin было groups: [] → тема со scope 'group' не попадала
+    // ни в 'school', ни в 'branch', и админ получал 404 на своей же теме.
+    expect(where).toEqual({
+      or: [
+        { scope: { equals: 'school' } },
+        { and: [{ scope: { equals: 'group' } }, { group: { in: [21] } }] },
+        { and: [{ scope: { equals: 'branch' } }, { branch: { in: [2] } }] },
+      ],
+    })
+  })
 })
 
 describe('allowedChatTargets', () => {
@@ -65,5 +83,16 @@ describe('allowedChatTargets', () => {
     const coach = { id: 3, roles: ['coach'] }
     const allowed = await allowedChatTargets({ user: coach, payload: { find } } as never)
     expect(allowed.school).toBe(true)
+  })
+
+  it('тренеру отдаются ТОЛЬКО его собственные группы (бэклог п.15: список и гейт считались по-разному)', async () => {
+    const find = vi.fn().mockResolvedValueOnce({ docs: [{ id: 9 }] }).mockResolvedValueOnce({ docs: [{ id: 9, branch: 4 }] })
+    const coach = { id: 3, roles: ['coach'] }
+    const allowed = await allowedChatTargets({ user: coach, payload: { find } } as never)
+    // Раньше тут были ВСЕ группы филиала (branchGroupIds по каждому филиалу), а
+    // гейт создания (guardTopicGroup) разрешал только собственные группы тренера:
+    // тренер выбирал группу и получал «Не удалось создать чат.» без объяснения.
+    expect(allowed.groups).toEqual([9])
+    expect(allowed.branches).toEqual([4])
   })
 })

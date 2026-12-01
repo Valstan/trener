@@ -1,7 +1,6 @@
 import type { CollectionBeforeValidateHook } from 'payload'
 
-import { adminBranchId, branchGroupIds, coachGroupIds, isFullOwner } from '../access/roles'
-import { branchIdsForGroups } from '../access/chatScope'
+import { isFullOwner, staffScope } from '../access/roles'
 
 // Гейт «тема заводится только в СВОЮ цель» (M9, скоупы M9.5).
 //
@@ -16,6 +15,12 @@ import { branchIdsForGroups } from '../access/chatScope'
 // branch → филиал своих групп (тренер) / свой филиал (админ); school → границу
 // «кто вообще может» держат маршрут и access (владелец/тренер по матрице ролей).
 //
+// Лестница скоупов — одна (access/roles.ts, staffScope). Раньше гейт копировал её
+// сам, а список целей создания (access/chatScope.ts, allowedChatTargets) считался
+// по ДРУГОЙ копии: тренеру отдавали все группы филиала, а гейт разрешал только
+// его собственные — выбор проходил, а тема не заводилась («Не удалось создать
+// чат.», бэклог п.15). Теперь обе стороны читают один и тот же источник.
+//
 // Без `req.user` (служебные пути с overrideAccess — сид, миграции данных) не мешаем:
 // там вызывающий и так действует от имени системы. Server-mediated маршруты обязаны
 // передавать `user` в payload.create — иначе гейт слеп (см. /chat/topic).
@@ -23,21 +28,19 @@ export const guardTopicGroup: CollectionBeforeValidateHook = async ({ data, req,
   if (!data) return data
   const user = req?.user
   // isFullOwner, не isOwner: демо-владелец (roles:['owner']) должен скоупиться демо-филиалом
-  // через ветку adminBranchId ниже, иначе заводил бы темы в живых группах (D-029/#166).
+  // через ветку adminBranchId внутри staffScope, иначе заводил бы темы в живых группах (D-029/#166).
   if (!user || isFullOwner(user)) return data
 
   const scope = data.scope ?? originalDoc?.scope ?? 'group'
   if (scope === 'school') return data
 
-  const adminBranch = adminBranchId(user)
+  const staff = await staffScope(req, user)
 
   if (scope === 'branch') {
     const branchRaw = data.branch ?? originalDoc?.branch
     const branchId = typeof branchRaw === 'object' && branchRaw !== null ? (branchRaw as { id: number }).id : branchRaw
     if (typeof branchId !== 'number') throw new Error('У темы филиала должен быть филиал')
-    const allowedBranches =
-      adminBranch != null ? [adminBranch] : await branchIdsForGroups(req, await coachGroupIds(req, user.id))
-    if (!allowedBranches.map(String).includes(String(branchId))) {
+    if (!staff.branches.map(String).includes(String(branchId))) {
       throw new Error('Тему можно завести только в своём филиале')
     }
     return data
@@ -47,8 +50,7 @@ export const guardTopicGroup: CollectionBeforeValidateHook = async ({ data, req,
   const id = typeof groupId === 'object' && groupId !== null ? (groupId as { id: number }).id : groupId
   if (typeof id !== 'number') throw new Error('У темы должна быть группа')
 
-  const allowed = adminBranch != null ? await branchGroupIds(req, adminBranch) : await coachGroupIds(req, user.id)
-  if (!allowed.includes(id)) {
+  if (!staff.groups.includes(id)) {
     throw new Error('Тему можно завести только в своей группе')
   }
   return data

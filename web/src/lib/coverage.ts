@@ -1,25 +1,25 @@
-import type { Payload, PayloadRequest } from 'payload'
+import type { Payload } from 'payload'
 
 import type { Player, TrainingSession, User } from '@/payload-types'
-import { adminBranchId, branchGroupIds, coachGroupIds, isFullOwner } from '@/access/roles'
+import { staffScope } from '@/access/roles'
 import { relId } from '@/lib/relId'
 import { summarizeRsvp, type RsvpSummary } from '@/lib/rsvp'
 
 // Может ли пользователь видеть coverage этой сессии: владелец — любую; админ филиала —
 // сессии групп филиала; тренер — только своих групп (#015). Гейт владения для
 // coverage-эндпоинта и /coach-страниц.
+//
+// Лестница скоупов — staffScope (access/roles.ts), та же, что у staffCanManageGroup
+// (lib/groupScope.ts) и у чата: копия правила в этом файле расходилась с копиями
+// в других местах (и тянула за собой каст `{ payload } as unknown as PayloadRequest`).
 export const coachCanSeeSession = async (
   payload: Payload,
-  user: Pick<User, 'id' | 'roles' | 'branch'>,
+  user: Pick<User, 'id' | 'roles' | 'branch' | 'demo'>,
   session: TrainingSession,
 ): Promise<boolean> => {
-  if (isFullOwner(user)) return true
-  const branch = adminBranchId(user)
-  const groupIds =
-    branch != null
-      ? await branchGroupIds({ payload } as unknown as PayloadRequest, branch)
-      : await coachGroupIds({ payload } as unknown as PayloadRequest, user.id)
-  return groupIds.includes(relId(session.group) ?? -1)
+  const scope = await staffScope({ payload }, user)
+  if (scope.all) return true
+  return scope.groups.includes(relId(session.group) ?? -1)
 }
 
 // Coverage «приняли N из M» (kickoff §6/§8) — мера доведения текущей волны изменения.

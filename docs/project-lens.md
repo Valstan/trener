@@ -14,7 +14,9 @@
 > правилах проекта ([`../AGENTS.md`](../AGENTS.md) §«Система мозга проекта») и
 > раскрыто в §8 ниже.
 
-**Актуализировано:** 2026-12-01 · **Проверял:** разведчик (см. §9 — сверка с кодом).
+**Актуализировано:** 2026-12-01 · **Проверял:** координатор (правка по промту КАРМАНА
+#424: §4.2 лестница `staffScope`, §4.4 `paymentBranch.ts`, §5 связи; §9 — маршрут
+чтения, без изменений).
 
 ---
 
@@ -88,12 +90,20 @@ M2 — [`m2-core-design.md`](m2-core-design.md). Этот раздел линз�
 ### 4.2 Доступ — `web/src/access/`
 
 `roles.ts` (роли и скоупы: `isFullOwner`, `adminBranchId`, `coachGroupIds`,
-`parentGroupIds`, `childGroupIds`), `scoped.ts`, `adminOnly.ts`, `adminOrSelf.ts`,
-`byGroup.ts`, `chatScope.ts`.
+`parentGroupIds`, `childGroupIds`, **`staffScope` — единая лестница скоупов персонала:
+владелец → все, админ филиала → группы своего филиала, тренер → свои группы**),
+`scoped.ts`, `adminOnly.ts`, `adminOrSelf.ts`, `byGroup.ts`, `chatScope.ts`.
 
 Правило (постулат 6): каждый пункт доступа дублируется на уровне collection/route
 access — «спрятал кнопку» реализацией не считается. Тесты скоупов —
 `access/*.test.ts` и `access/audit057.gates.test.ts`.
+
+Правило **«лестница скоупов — одна»**: «кто какие группы и филиалы ведёт» живёт в
+`roles.ts` (`staffScope`), и её читают все потребители (`byGroup.ts`, `chatScope.ts`,
+`hooks/guardTopicGroup.ts`, `lib/groupScope.ts`, `lib/coverage.ts`). Копия правила в
+одном из этих мест — источник молчаливых отказов (было: 404 групповой темы у
+branch-admin, «Не удалось создать чат.» тренеру). Добавляя потребителя скоупа —
+читать `staffScope`, а не переписывать лестницу.
 
 ### 4.3 Хуки — `web/src/hooks/`
 
@@ -109,7 +119,7 @@ access — «спрятал кнопку» реализацией не счит�
 |---|---|
 | `coverage.ts`, `rsvp.ts` | «приняли N из M», вердикт по пустой волне, ответы RSVP |
 | `consentGate.ts`, `legal.ts`, `legalSeedTexts.ts` | гейт согласия 152-ФЗ (страница/роут/REST), юр. документы |
-| `fee.ts`, `paymentTotals.ts`, `paymentInput.ts`, `subscriptionStatus.ts` | абонементы, деньги, статусы подписки |
+| `fee.ts`, `paymentTotals.ts`, `paymentInput.ts`, `subscriptionStatus.ts`, `paymentBranch.ts` | абонементы, деньги, статусы подписки, филиал платёжного диалога ребёнка |
 | `matches.ts`, `matchesScorers.ts` | матчи и валидация гола (группа матча) |
 | `playerDedup.ts`, `registrationFlow.ts` | дедупликация ребёнка при подтверждении заявки |
 | `groupScope.ts`, `chatTopicScope.ts`, `chatRecipients.ts`, `chatRead.ts` | скоупы групп и тем чата |
@@ -154,8 +164,8 @@ access — «спрятал кнопку» реализацией не счит�
 | `Notifications` | `fanOut*` (сервер, `overrideAccess`) | очередь родителя, coverage, `ack` | `lib/notifications/ack.ts` (`decideAck`) |
 | `Devices` | `push/subscribe` | `lib/push/send.ts` | согласие + `failureCount` → dead-letter |
 | `Consents` | родитель на `/onboarding/consent` | гейт на всех родительских поверхностях | `lib/consentGate.ts` (страница/роут/REST) |
-| `ChatTopics` | `/chat/topic` | список тем, страница темы | `lib/chatTopicScope.ts` + `access/chatScope.ts` + `guardTopicGroup` |
-| `PaymentThreads` | родитель/владелец | `/coach/payments`, `/parent/payments` | `fanOutPaymentMessage`, `lib/fee.ts` |
+| `ChatTopics` | `/chat/topic` | список тем, страница темы | `lib/chatTopicScope.ts` + `access/chatScope.ts` + `guardTopicGroup` (все трое читают лестницу `roles.ts` → `staffScope`) |
+| `PaymentThreads` | родитель/владелец | `/coach/payments`, `/parent/payments` | `fanOutPaymentMessage`, `lib/fee.ts`, `lib/paymentBranch.ts` (филиал диалога: страница и маршрут считают его по одному правилу) |
 | `Player` | админ (импорт/руками), заявка на одобрение | расписание, чат, RSVP, оплаты | `lib/playerDedup.ts` + `registrationFlow.ts` |
 
 Правило разбора связей: **идти от данных к поверхности**, а не наоборот — тогда

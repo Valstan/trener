@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 
 import { isParent, isPending } from '@/access/roles'
+import { parentBranchIds } from '@/lib/paymentBranch'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 
@@ -21,8 +22,10 @@ const ParentPaymentChat = async () => {
   // 152-ФЗ: родитель без записанного согласия не видит данные ребёнка
   // (аудит #057 (c); раньше гейт стоял только на /parent).
   await requireConsentPage(payload, user)
-  const players = await payload.find({ collection: 'players', where: { parent: { equals: user.id } }, depth: 1, limit: 100, overrideAccess: true })
-  const branchIds = [...new Set(players.docs.map((p) => p.group && typeof p.group === 'object' ? relId(p.group.branch) : relId(p.branch)).filter((id): id is number => id != null))]
+  // Филиалы платёжных диалогов — из общего резолва (lib/paymentBranch.ts), того же,
+  // что проверяет маршрут отправки: раньше страница и маршрут считали филиал по
+  // разным правилам, и ребёнок без группы получал форму, которая давала 403.
+  const branchIds = await parentBranchIds(payload, user.id)
   const [branches, threads] = await Promise.all([
     payload.find({ collection: 'branches', where: { id: { in: branchIds } }, depth: 0, limit: 100, overrideAccess: true }),
     payload.find({ collection: 'payment-threads', sort: '-lastMessageAt', depth: 0, limit: 100, user, overrideAccess: false }),

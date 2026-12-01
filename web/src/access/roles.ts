@@ -1,4 +1,4 @@
-import type { FieldAccess, PayloadRequest } from 'payload'
+import type { FieldAccess, Payload } from 'payload'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Роли и скоупинг доступа (#015 — day-1, серверный write-authz = клиентский edit-gate).
@@ -101,10 +101,17 @@ export const rolesField: FieldAccess = ({ req: { user }, data, doc }) => {
 // ─── Кросс-коллекционный скоупинг (async access, возвращает Where) ───────────
 // Все служебные find'ы идут с overrideAccess: true — это разрывает рекурсию
 // (find по 'groups' иначе снова дёрнул бы access read коллекции groups).
+//
+// PayloadLike — минимальный контракт служебного доступа: нужен только сам
+// payload. Обычному PayloadRequest он удовлетворяет, как и «голому»
+// { payload } (server-mediated роуты, где полного req нет) — поэтому каст
+// `{ payload } as unknown as PayloadRequest`, который стоял в lib/groupScope.ts
+// и lib/coverage.ts, больше не нужен.
+export type PayloadLike = { payload: Payload }
 
 // ID групп, где данный пользователь — тренер.
 export const coachGroupIds = async (
-  req: PayloadRequest,
+  req: PayloadLike,
   userId: string | number,
 ): Promise<(string | number)[]> => {
   const res = await req.payload.find({
@@ -120,7 +127,7 @@ export const coachGroupIds = async (
 
 // ID групп филиала — скоуп филиального админа (M5). Служебный find, overrideAccess (G90).
 export const branchGroupIds = async (
-  req: PayloadRequest,
+  req: PayloadLike,
   branchId: string | number,
 ): Promise<(string | number)[]> => {
   const res = await req.payload.find({
@@ -134,9 +141,61 @@ export const branchGroupIds = async (
   return res.docs.map((doc) => doc.id)
 }
 
+// ID филиалов, в которых живут переданные группы (обратная ссылка: группы → филиалы).
+export const branchIdsForGroups = async (
+  req: PayloadLike,
+  groupIds: (string | number)[],
+): Promise<(string | number)[]> => {
+  if (!groupIds.length) return []
+  const groups = await req.payload.find({ collection: 'groups', where: { id: { in: groupIds } }, depth: 0, limit: 1000, pagination: false, overrideAccess: true })
+  return Array.from(new Set(groups.docs.map((group) => typeof group.branch === 'object' && group.branch ? group.branch.id : group.branch).filter((id): id is number => typeof id === 'number')))
+}
+
+// ─── Лестница скоупов персонала — ЕДИНАЯ реализация ───────────────────────────
+// Кто какие группы и филиалы ведёт:
+//   • живой владелец сети — все (all);
+//   • админ филиала (и демо-владелец/демо-админ, скоупленные своим филиалом) —
+//     группы СВОЕГО филиала;
+//   • тренер — только группы, где он в coaches;
+//   • родитель/ребёнок/заявитель — ни одной (у них своя, не «персональная» ось).
+//
+// Раньше эта лестница была скопирована в СЕМЬ мест (access/chatScope.ts ×2,
+// access/byGroup.ts ×2, hooks/guardTopicGroup.ts, lib/groupScope.ts,
+// lib/coverage.ts), и копии разошлись:
+//   • read-скоуп чата не давал админу филиала групповые темы СВОЕГО филиала —
+//     созданную тему он тут же не мог открыть (404, бэклог п.14);
+//   • список целей создания давал тренеру все группы филиала, а гейт создания —
+//     только его собственные («Не удалось создать чат.» без объяснения, п.15).
+// Теперь все места читают ОДНУ лестницу — разойтись им больше негде.
+export type StaffScope = {
+  /** true — «всё» (живой владелец сети). */
+  all: boolean
+  /** Группы, которые персонал ведёт. */
+  groups: (string | number)[]
+  /** Филиалы, в которых персонал ведёт темы/объявления. */
+  branches: (string | number)[]
+}
+
+export const staffScope = async (
+  req: PayloadLike,
+  user: (Branchish & { id?: string | number }) | null | undefined,
+): Promise<StaffScope> => {
+  if (!user) return { all: false, groups: [], branches: [] }
+  if (isFullOwner(user)) return { all: true, groups: [], branches: [] }
+  const branch = adminBranchId(user)
+  if (branch != null) {
+    return { all: false, groups: await branchGroupIds(req, branch), branches: [branch] }
+  }
+  if (isCoach(user) && user.id != null) {
+    const groups = await coachGroupIds(req, user.id)
+    return { all: false, groups, branches: await branchIdsForGroups(req, groups) }
+  }
+  return { all: false, groups: [], branches: [] }
+}
+
 // ID групп, где у данного родителя есть ребёнок.
 export const parentGroupIds = async (
-  req: PayloadRequest,
+  req: PayloadLike,
   userId: string | number,
 ): Promise<(string | number)[]> => {
   const res = await req.payload.find({
@@ -156,7 +215,7 @@ export const parentGroupIds = async (
 // Текущая группа ребёнка берётся через player.account. При переводе тренером
 // меняется player.group — старый скоуп исчезает на следующем запросе автоматически.
 export const childGroupIds = async (
-  req: PayloadRequest,
+  req: PayloadLike,
   userId: string | number,
 ): Promise<(string | number)[]> => {
   const res = await req.payload.find({
@@ -175,7 +234,7 @@ export const childGroupIds = async (
 // ID тренировок групп филиала — скоуп филиального админа для session-привязанных
 // коллекций (Notifications, Rsvps). Та же плоская схема, что coachSessionIds.
 export const branchSessionIds = async (
-  req: PayloadRequest,
+  req: PayloadLike,
   branchId: string | number,
 ): Promise<(string | number)[]> => {
   const groupIds = await branchGroupIds(req, branchId)
@@ -198,7 +257,7 @@ export const branchSessionIds = async (
 // тот заставил бы Payload джойнить training-sessions и применять их async-access,
 // риск рекурсии/протечки; критик M2 H2). Служебный find — overrideAccess (G90).
 export const coachSessionIds = async (
-  req: PayloadRequest,
+  req: PayloadLike,
   userId: string | number,
 ): Promise<(string | number)[]> => {
   const groupIds = await coachGroupIds(req, userId)

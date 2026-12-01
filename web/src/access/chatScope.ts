@@ -1,12 +1,34 @@
 import type { Access, PayloadRequest, Where } from 'payload'
 
-import { adminBranchId, branchGroupIds, childGroupIds, coachGroupIds, isChild, isCoach, isDemo, isFullOwner, isParent, parentGroupIds } from './roles'
+import {
+  adminBranchId,
+  branchIdsForGroups,
+  childGroupIds,
+  isChild,
+  isCoach,
+  isDemo,
+  isFullOwner,
+  isParent,
+  parentGroupIds,
+  staffScope,
+} from './roles'
 
-export const branchIdsForGroups = async (req: PayloadRequest, groupIds: (string | number)[]): Promise<(string | number)[]> => {
-  if (!groupIds.length) return []
-  const groups = await req.payload.find({ collection: 'groups', where: { id: { in: groupIds } }, depth: 0, limit: 1000, pagination: false, overrideAccess: true })
-  return Array.from(new Set(groups.docs.map((group) => typeof group.branch === 'object' && group.branch ? group.branch.id : group.branch).filter((id): id is number => typeof id === 'number')))
-}
+// Скоуп чата: кто какие комнаты (темы) видит.
+//
+// Лестница скоупов персонала — одна (access/roles.ts, staffScope). Здесь только
+// ПРОЕКЦИЯ её на «комнату»: scope (group/branch/school) + room (взрослая/детская).
+//
+// Что было не так (бэклог приёмки, 24.08):
+//   • read-скоуп админа филиала строили ОТДЕЛЬНО от гейта создания — и в нём для
+//     branch-admin стояло groups: []. Создать групповую тему своего филиала админ
+//     мог (гейт разрешал), а прочитать её — нет: тема с scope 'group' не попадала
+//     ни в 'school', ни в 'branch'. Ровно тот 404, что описан в бэклоге (п.14);
+//   • список целей создания (allowedChatTargets) для тренера отдавал ВСЕ группы
+//     филиала, а гейт создания (guardTopicGroup) — только собственные группы
+//     тренера. Тренер выбирал группу и получал «Не удалось создать чат.» без
+//     объяснения (п.15).
+// Обе копии правила заменены общей лестницей staffScope — теперь они совпадают
+// по построению, а не по совпадению.
 
 export const chatScopeForUser = async (req: PayloadRequest): Promise<true | Where | false> => {
   const user = req.user
@@ -23,8 +45,13 @@ export const chatScopeForUser = async (req: PayloadRequest): Promise<true | Wher
   // «роль не подошла → false»; здесь такого терминала не было. Теперь он есть:
   // заявитель без подтверждённой роли в чат не входит вовсе.
   if (!adminBranch && !isCoach(user) && !isParent(user)) return false
-  const groups = adminBranch != null ? [] : isCoach(user) ? await coachGroupIds(req, user.id) : isParent(user) ? await parentGroupIds(req, user.id) : []
-  const branches = adminBranch != null ? [adminBranch] : await branchIdsForGroups(req, groups)
+
+  // Персонал (админ филиала, тренер) — общая лестница; у родителя своя ось
+  // (группы его детей) — она тоже сводится к тем же служебным find'ам.
+  const staff = adminBranch != null || isCoach(user) ? await staffScope(req, user) : null
+  const groups = staff ? staff.groups : await parentGroupIds(req, user.id)
+  const branches = staff ? staff.branches : await branchIdsForGroups(req, groups)
+
   // D-029: демо-аноним не читает живой чат «Вся школа» — это общий канал живых
   // пользователей, витринному туру там делать нечего (утечка + шум в реальном чате).
   const clauses: Where[] = isDemo(user) ? [] : [{ scope: { equals: 'school' } }]
@@ -37,16 +64,14 @@ export const chatScopeForUser = async (req: PayloadRequest): Promise<true | Wher
 
 export const readChatScope: Access = ({ req }) => chatScopeForUser(req)
 
+// Куда персонал может завести тему: группы и филиалы — из общей лестницы
+// staffScope, поэтому список совпадает с гейтом создания (guardTopicGroup).
 export const allowedChatTargets = async (req: PayloadRequest): Promise<{ groups: (string | number)[]; branches: (string | number)[]; school: boolean }> => {
   const user = req.user
   if (!user || isChild(user) || isParent(user)) return { groups: [], branches: [], school: false }
   if (isFullOwner(user)) return { groups: [], branches: [], school: true }
-  const adminBranch = adminBranchId(user)
-  if (adminBranch != null) return { groups: await branchGroupIds(req, adminBranch), branches: [adminBranch], school: false }
-  const ownGroups = isCoach(user) ? await coachGroupIds(req, user.id) : []
-  const branches = await branchIdsForGroups(req, ownGroups)
-  const groups = (await Promise.all(branches.map((branch) => branchGroupIds(req, branch)))).flat()
+  const scope = await staffScope(req, user)
   // D-029: демо-тренер не создаёт тему «Вся школа» — она видна живым пользователям
   // и не сносится ночным reseed'ом (осталась бы мусором в реальном чате навсегда).
-  return { groups, branches, school: isCoach(user) && !isDemo(user) }
+  return { groups: scope.groups, branches: scope.branches, school: isCoach(user) && !isDemo(user) }
 }
