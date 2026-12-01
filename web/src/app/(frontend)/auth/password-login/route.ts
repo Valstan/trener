@@ -5,6 +5,7 @@ import { generatePayloadCookie } from 'payload/shared'
 
 import type { User } from '@/payload-types'
 import { homePathForUser } from '@/lib/auth/home'
+import { isEmailIdentifier } from '@/lib/emailAddress'
 
 // POST { email, password } → вход по паролю (аддитивно к magic-link/SSO). Проверку
 // пароля делает payload.login (локальная стратегия, bcrypt); при успехе ставим ту же
@@ -34,7 +35,9 @@ export const POST = async (req: Request): Promise<Response> => {
   try {
     const payload = await getPayload({ config })
     let email = identifier
-    if (!identifier.includes('@')) {
+    // Развилка «адрес или логин ребёнка» — канон (lib/emailAddress.ts). Это НЕ
+    // проверка адреса: логины детей — свободный текст, и «@» в них не запрещён.
+    if (!isEmailIdentifier(identifier)) {
       const child = await payload.find({
         collection: 'users',
         where: { and: [{ login: { equals: identifier } }, { roles: { in: ['child'] } }] },

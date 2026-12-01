@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { createInviteAcceptToken, peekInviteToken } from '@/lib/auth/invite'
 import { sendInviteAcceptEmail } from '@/lib/email/magicLinkEmail'
+import { looksLikeEmail } from '@/lib/emailAddress'
 import { rateLimit } from '@/lib/rateLimit'
 
 // POST { token (join), email } → если join-токен валиден, шлём родителю письмо со
@@ -29,7 +30,11 @@ export const POST = async (req: Request): Promise<Response> => {
   }
 
   const generic = NextResponse.json({ ok: true })
-  if (!token || !email.includes('@')) return generic
+  // Канон «похоже на адрес» (lib/emailAddress.ts). Раньше здесь стояла встроенная
+  // проверка «есть ли @»: адрес без домена и голый «@» доходили до
+  // createInviteAcceptToken (строка login-tokens + письмо), а после подтверждения
+  // acceptInvite заводил по нему одобренный аккаунт родителя.
+  if (!token || !looksLikeEmail(email.trim().toLowerCase())) return generic
 
   try {
     const payload = await getPayload({ config })

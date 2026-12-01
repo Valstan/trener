@@ -141,6 +141,17 @@ describe('extractClaims — выжимка личности из провере�
     expect(extractClaims({ sub: 's' }).email).toBeNull()
   })
 
+  it('email, который не похож на адрес, → null (промт КАРМАНА #537)', () => {
+    // Раньше стояла встроенная проверка «есть ли @» — она принимала «@» и адрес
+    // без домена, и findOrLinkRadarUser заводил по такому email аккаунт. Теперь
+    // правило — общий канон (lib/emailAddress.ts): личность уходит по ветке
+    // create-opaque со служебным адресом @sso.invalid.
+    expect(extractClaims({ sub: 's', email: '@' }).email).toBeNull()
+    expect(extractClaims({ sub: 's', email: 'a@b' }).email).toBeNull()
+    expect(extractClaims({ sub: 's', email: 'a b@c.ru' }).email).toBeNull()
+    expect(extractClaims({ sub: 's', email: 'a@b' }).emailVerified).toBe(false)
+  })
+
   it('пустой/отсутствующий sub → исключение (без якоря личность не связываем)', () => {
     expect(() => extractClaims({ email: 'a@b.ru' })).toThrow()
     expect(() => extractClaims({ sub: '   ' })).toThrow()

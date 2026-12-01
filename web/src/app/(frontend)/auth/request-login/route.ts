@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { createLoginToken } from '@/lib/auth/magicLink'
 import { sendLoginEmail } from '@/lib/email/magicLinkEmail'
+import { looksLikeEmail } from '@/lib/emailAddress'
 import { rateLimit } from '@/lib/rateLimit'
 
 // POST { email } → если такой пользователь существует, отправляем письмо со ссылкой
@@ -29,7 +30,11 @@ export const POST = async (req: Request): Promise<Response> => {
   }
 
   const generic = NextResponse.json({ ok: true })
-  if (!email.includes('@')) return generic
+  // Канон «похоже на адрес» (lib/emailAddress.ts). Раньше здесь стояла встроенная
+  // проверка «есть ли @» — она принимала адрес без домена и голый «@»; в БД уходила
+  // строка login-tokens, письмо — в очередь отправки. Ответ по-прежнему ВСЕГДА
+  // одинаковый (generic): проверка адреса не должна выдавать себя числом ответов.
+  if (!looksLikeEmail(email.trim().toLowerCase())) return generic
 
   try {
     const payload = await getPayload({ config })

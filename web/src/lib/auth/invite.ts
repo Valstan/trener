@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import { looksLikeEmail } from '@/lib/emailAddress'
 import { relId } from '@/lib/relId'
 
 import { applicantUpgrade } from './applicantUpgrade'
@@ -98,7 +99,11 @@ export const createInviteAcceptToken = async (
   email: string,
 ): Promise<string | null> => {
   const normalizedEmail = email.trim().toLowerCase()
-  if (!normalizedEmail || !normalizedEmail.includes('@')) return null
+  // Канон «похоже на адрес» (lib/emailAddress.ts) — раньше здесь стояла встроенная
+  // проверка «есть ли @», она пропускала адрес без домена и голый «@»: в БД уходила
+  // строка login-tokens, письмо уходило в очередь отправки, а после подтверждения
+  // acceptInvite заводил одобренный аккаунт родителя на несуществующий ящик.
+  if (!looksLikeEmail(normalizedEmail)) return null
 
   const preview = await peekInviteToken(payload, joinRawToken)
   if (!preview.ok) return null
