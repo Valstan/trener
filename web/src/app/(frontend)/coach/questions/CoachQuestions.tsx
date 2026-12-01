@@ -3,6 +3,8 @@
 import Link from 'next/link'
 import React, { useEffect, useState } from 'react'
 
+import { formatRuDateTime } from '@/lib/formatDate'
+
 export type QuestionItem = {
   id: number
   status: 'new' | 'read' | 'answered'
@@ -17,12 +19,6 @@ export type QuestionItem = {
 
 const cardClass = (status: QuestionItem['status']): string =>
   status === 'new' ? 'card card-accent stack-sm' : status === 'answered' ? 'card card-muted stack-sm' : 'card stack-sm'
-
-const fmt = (iso: string | null): string => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
-}
 
 const order: Record<QuestionItem['status'], number> = { new: 0, read: 1, answered: 2 }
 
@@ -84,7 +80,7 @@ export const CoachQuestions = ({ items: initial }: { items: QuestionItem[] }) =>
               {q.status === 'new' && <span className="dot" aria-hidden />}
               {q.parentName}
             </strong>
-            <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{fmt(q.createdAt)}</span>
+            <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{formatRuDateTime(q.createdAt)}</span>
           </div>
           <div className="muted small">
             {q.groupName ?? 'Группа'}

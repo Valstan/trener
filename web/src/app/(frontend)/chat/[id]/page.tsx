@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { isChild, isCoach, isOwner, isParent, isPending } from '@/access/roles'
+import { formatRuDateTime } from '@/lib/formatDate'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 
@@ -24,12 +25,7 @@ const ROLE_LABEL: Record<string, string> = {
   child: 'Ребёнок',
 }
 
-const fmtWhen = (iso: string | null | undefined): string => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
-}
+const fmtWhen = (iso: string | null | undefined): string => formatRuDateTime(iso)
 
 const TopicPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params

@@ -2,10 +2,10 @@ import type { Payload } from 'payload'
 
 import { INVITE_ACCEPT_TTL_MINUTES, INVITE_TOKEN_TTL_DAYS } from '@/lib/auth/invite'
 import { LOGIN_TOKEN_TTL_MINUTES } from '@/lib/auth/magicLink'
+import { serverBase } from '@/lib/serverBase'
 
-// База для ссылок в письмах. На проде — публичный URL школы; локально — localhost.
-const serverBase = (): string =>
-  (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000').replace(/\/+$/, '')
+// База для ссылок в письмах — общий канон (web/src/lib/serverBase.ts): на проде
+// публичный URL школы, локально — localhost.
 
 const buildVerifyUrl = (rawToken: string): string =>
   `${serverBase()}/auth/verify?token=${encodeURIComponent(rawToken)}`
