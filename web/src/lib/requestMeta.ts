@@ -1,4 +1,5 @@
-// IP и user-agent запроса — для журнальных записей подписей (D-016).
+// IP и user-agent запроса — для журнальных записей подписей (D-016) и для
+// ключей лимитов частоты (lib/rateLimit.ts).
 //
 // Аудит #057 (векторы a, c, f): брался ПЕРВЫЙ элемент x-forwarded-for, то есть
 // значение, полностью контролируемое клиентом. nginx в режиме $proxy_add_x_forwarded_for
@@ -14,7 +15,20 @@
 // дойдёт до приложения мимо nginx. На проде это невозможно — приложение слушает только
 // 127.0.0.1, наружу отдан только прокси (deploy/systemd/trener.service). Поэтому
 // корректность здесь опирается на «единственный путь — наш прокси», а не на заголовок.
-export const clientMeta = (req: Request): { ip: string; userAgent: string } => {
+//
+// КАНОН: правило «какой IP у клиента» — одно на весь проект. Раньше оно жило в двух
+// копиях: здесь (последний элемент — исправлено аудитом #057) и в lib/rateLimit.ts
+// (ПЕРВЫЙ элемент — клиентский). Копия в rateLimit осталась с прошлого аудита, и её
+// последствие было не «лишний запрос», как там написано, а ПОЛНЫЙ обход лимита:
+// подставив разный X-Forwarded-For в каждый запрос, атакующий получал новый бакет
+// каждый раз — лимит на 4 публичных эндпоинтах (relay почты, фабрика демо-сессий,
+// рост users/login-tokens) не срабатывал никогда. Теперь обе копии читают это правило.
+
+/**
+ * Реальный адрес клиента по правилу выше. Пустая строка — адрес определить не удалось
+ * (прямой заход без заголовков); вызывающий решает, что с этим делать.
+ */
+export const clientIp = (req: Request): string => {
   const chain = (req.headers.get('x-forwarded-for') ?? '')
     .split(',')
     .map((part) => part.trim())
@@ -23,6 +37,12 @@ export const clientMeta = (req: Request): { ip: string; userAgent: string } => {
   const ip = chain.length
     ? (chain[chain.length - 1] ?? '')
     : (req.headers.get('x-real-ip') ?? '').trim()
+  // Обрезка до 64 символов — как в журнале подписей: адрес из заголовка не должен
+  // становиться ключом памяти произвольной длины.
+  return ip.slice(0, 64)
+}
+
+export const clientMeta = (req: Request): { ip: string; userAgent: string } => {
   const userAgent = (req.headers.get('user-agent') ?? '').slice(0, 512)
-  return { ip: ip.slice(0, 64), userAgent }
+  return { ip: clientIp(req), userAgent }
 }
