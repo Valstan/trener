@@ -8,6 +8,7 @@ import React from 'react'
 
 import { adminBranchId, isChild, isCoach, isFullOwner, isOwner, isParent, isPending } from '@/access/roles'
 import { allowedChatTargets } from '@/access/chatScope'
+import { readMomentsByTopic } from '@/lib/chatRead'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 
@@ -68,9 +69,9 @@ const ChatPage = async () => {
     user,
     overrideAccess: false,
   })
-  const readAtByTopic = new Map(
-    reads.docs.map((r) => [relId(r.topic) ?? -1, r.lastReadAt ? Date.parse(r.lastReadAt) : 0]),
-  )
+  // Момент прочтения по теме — максимум по строкам пары (lib/chatRead.ts): при
+  // дублях отметки (гонка записи) индикатор «новое» не залипает.
+  const readAtByTopic = readMomentsByTopic(reads.docs)
   const hasNews = (t: { id: number; lastMessageAt?: string | null }): boolean => {
     if (!t.lastMessageAt) return false
     const last = Date.parse(t.lastMessageAt)
