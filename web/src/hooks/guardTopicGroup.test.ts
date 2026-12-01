@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PayloadRequest } from 'payload'
 
+import { allowedChatTargets } from '../access/chatScope'
 import { guardTopicGroup } from './guardTopicGroup'
 
 // Регрессия на реальную дыру, найденную на стенде 30.07: тренер филиала «Вятские
@@ -105,5 +106,34 @@ describe('guardTopicGroup', () => {
     await expect(
       guardTopicGroup({ data: { title: 'т', scope: 'branch' }, req, operation: 'create' } as never),
     ).rejects.toThrow(/филиал/)
+  })
+})
+
+// Бэклог п.15: список целей создания (allowedChatTargets) и гейт создания
+// (guardTopicGroup) считались по РАЗНЫМ копиям правила. Тренеру отдавали все
+// группы филиала, а гейт разрешал только его собственные: выбор проходил, а тема
+// не заводилась («Не удалось создать чат.» без объяснения). Теперь обе стороны
+// читают одну лестницу staffScope — и обязаны совпадать по построению.
+describe('guardTopicGroup и список целей сходятся', () => {
+  it('тренер: всё, что предлагает список, гейт пропускает; чужая группа — отказ', async () => {
+    const coach = { id: 5, roles: ['coach'] }
+    const req = reqFor(coach, [1, 2], [], { 1: 7, 2: 7 })
+    const allowed = await allowedChatTargets(req)
+    expect(allowed.groups).toEqual([1, 2])
+    for (const group of allowed.groups) {
+      await expect(call(req, Number(group))).resolves.toBeTruthy()
+    }
+    await expect(call(req, 3)).rejects.toThrow(/своей группе/)
+  })
+
+  it('админ филиала: список и гейт тоже совпадают', async () => {
+    const admin = { id: 7, roles: ['admin'], branch: 2 }
+    const req = reqFor(admin, [], [10, 11])
+    const allowed = await allowedChatTargets(req)
+    expect(allowed.groups).toEqual([10, 11])
+    for (const group of allowed.groups) {
+      await expect(call(req, Number(group))).resolves.toBeTruthy()
+    }
+    await expect(call(req, 12)).rejects.toThrow(/своей группе/)
   })
 })
