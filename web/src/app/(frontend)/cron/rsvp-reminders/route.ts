@@ -116,11 +116,20 @@ const handle = async (req: Request): Promise<Response> => {
 
     // Отметка «напоминание отправлено» — на КАЖДУЮ сессию прогона (даже если все
     // родители уже ответили: прогон её накрыл, второй раз не нужна). Best-effort.
+    //
+    // ⚠️ Сбой записи отметки больше НЕ молчит: отметка — ключ дедупа, и без неё
+    // следующий прогон пришлёт РОВНО ТЕ ЖЕ напоминания тем же родителям (дубль
+    // пользователю), и по журналу было невозможно понять, откуда дубль взялся.
     const sentAt = new Date(now).toISOString()
     for (const s of docs) {
       await payload
         .update({ collection: 'training-sessions', id: s.id, data: { rsvpReminderSentAt: sentAt }, overrideAccess: true })
-        .catch(() => {})
+        .catch((err) => {
+          payload.logger.error(
+            { err, sessionId: s.id },
+            '[cron/rsvp] отметка «напоминание отправлено» не записана — следующий прогон пришлёт напоминание повторно',
+          )
+        })
     }
 
     payload.logger.info(`[cron/rsvp] sessions=${docs.length} targets=${targets.length} sent=${reminders}`)
