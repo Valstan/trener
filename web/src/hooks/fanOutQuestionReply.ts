@@ -3,7 +3,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 import type { QuestionMessage } from '../payload-types'
 import { groupCoachIds } from '../lib/coaches'
 import { buildQuestionMessage, buildQuestionReplyMessage } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUser, pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 
 // Фан-аут реплики в нитке чата M4 (afterChange create). Направление — по автору:
@@ -24,12 +24,11 @@ export const fanOutQuestionReply: CollectionAfterChangeHook<QuestionMessage> = a
     if (doc.authorRole === 'coach') {
       const parentId = relId(doc.parent)
       if (parentId == null) return doc
-      try {
-        await sendPushToUser(payload, parentId, buildQuestionReplyMessage())
-        payload.logger.info(`[chat] реплика ${doc.id}: пуш родителю ${parentId}`)
-      } catch (pushErr) {
-        payload.logger.error({ pushErr, messageId: doc.id, parentId }, '[chat] пуш родителю не отправлен (нитка не затронута)')
-      }
+      const outcome = await pushToUser(payload, parentId, buildQuestionReplyMessage(), {
+        context: { messageId: doc.id },
+        errorText: '[chat] пуш родителю не отправлен (нитка не затронута)',
+      })
+      if (outcome != null) payload.logger.info(`[chat] реплика ${doc.id}: пуш родителю ${parentId}`)
       return doc
     }
 
@@ -45,15 +44,10 @@ export const fanOutQuestionReply: CollectionAfterChangeHook<QuestionMessage> = a
       return doc
     }
     const message = buildQuestionMessage()
-    let pushed = 0
-    for (const coachId of coaches) {
-      try {
-        await sendPushToUser(payload, coachId, message)
-        pushed++
-      } catch (pushErr) {
-        payload.logger.error({ pushErr, messageId: doc.id, coachId }, '[chat] пуш тренеру не отправлен (инбокс не затронут)')
-      }
-    }
+    const { pushed } = await pushToUsers(payload, coaches, message, {
+      context: { messageId: doc.id },
+      errorText: '[chat] пуш тренеру не отправлен (инбокс не затронут)',
+    })
     payload.logger.info(`[chat] реплика ${doc.id} группа ${groupId}: пуш ${pushed}/${coaches.length} тренерам`)
   } catch (err) {
     payload.logger.error({ err, messageId: doc.id }, '[chat] фан-аут реплики упал')

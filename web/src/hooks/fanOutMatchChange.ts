@@ -2,7 +2,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 
 import type { Match } from '../payload-types'
 import { buildMatchMessage } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 
 // Фан-аут матча (afterChange). До 09.08 матчи не порождали НИ ОДНОГО уведомления:
@@ -58,15 +58,10 @@ export const fanOutMatchChange: CollectionAfterChangeHook<Match> = async ({
     }
 
     const message = buildMatchMessage(kind)
-    let pushed = 0
-    for (const parentId of parents) {
-      try {
-        await sendPushToUser(payload, parentId, message)
-        pushed++
-      } catch (pushErr) {
-        payload.logger.error({ pushErr, matchId: doc.id, parentId }, '[match] пуш родителю не отправлен')
-      }
-    }
+    const { pushed } = await pushToUsers(payload, parents, message, {
+      context: { matchId: doc.id },
+      errorText: '[match] пуш родителю не отправлен',
+    })
     payload.logger.info(`[match] матч ${doc.id} (${kind}): пуш ${pushed}/${parents.length} родителям`)
   } catch (err) {
     payload.logger.error({ err, matchId: doc.id }, '[match] фан-аут матча упал')

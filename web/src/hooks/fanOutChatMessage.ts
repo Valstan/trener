@@ -3,7 +3,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 import type { ChatMessage } from '../payload-types'
 import { chatRecipients } from '../lib/chatRecipients'
 import { buildChatMessage } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 
 // Фан-аут сообщения в комнате (M9, доводка скоупов 09.08). Адресаты считаются по
@@ -41,15 +41,10 @@ export const fanOutChatMessage: CollectionAfterChangeHook<ChatMessage> = async (
     }
 
     const message = buildChatMessage()
-    let pushed = 0
-    for (const userId of recipients) {
-      try {
-        await sendPushToUser(payload, userId, message)
-        pushed++
-      } catch (pushErr) {
-        payload.logger.error({ pushErr, messageId: doc.id, userId }, '[chat] пуш не отправлен (лента не затронута)')
-      }
-    }
+    const { pushed } = await pushToUsers(payload, recipients, message, {
+      context: { messageId: doc.id },
+      errorText: '[chat] пуш не отправлен (лента не затронута)',
+    })
 
     payload.logger.info(
       `[chat] сообщение ${doc.id} (${doc.scope}/${doc.room}): пуш ${pushed}/${recipients.size} участникам`,

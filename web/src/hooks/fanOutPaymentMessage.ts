@@ -1,7 +1,7 @@
 import type { CollectionAfterChangeHook, Payload } from 'payload'
 
 import { buildPaymentMessage } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 
 // Фан-аут сообщения в платёжном диалоге (доводка 09.08): раньше нить не уведомляла
@@ -92,11 +92,10 @@ export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, ope
     if (!recipients.size) return doc
 
     const message = buildPaymentMessage(fromStaff ? 'toParent' : 'toStaff')
-    for (const userId of recipients) {
-      await sendPushToUser(payload, userId, message).catch((pushErr) => {
-        payload.logger.error({ pushErr, userId }, '[payment-chat] пуш не отправлен')
-      })
-    }
+    await pushToUsers(payload, recipients, message, {
+      context: { threadId },
+      errorText: '[payment-chat] пуш не отправлен',
+    })
   } catch (err) {
     payload.logger.error({ err, threadId }, '[payment-chat] фан-аут упал')
   }

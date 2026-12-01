@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import { isPending } from '@/access/roles'
 import { buildAuthCookie } from '@/lib/auth/session'
 import { buildRegistrationSubmittedMessage } from '@/lib/push/message'
-import { sendPushToUser } from '@/lib/push/send'
+import { pushToUsers } from '@/lib/push/fanout'
 
 export const POST = async (req: Request): Promise<Response> => {
   const payload = await getPayload({ config })
@@ -21,7 +21,10 @@ export const POST = async (req: Request): Promise<Response> => {
     try {
       const owners = await payload.find({ collection: 'users', where: { roles: { in: ['owner'] } }, depth: 0, limit: 20, pagination: false, overrideAccess: true })
       const message = buildRegistrationSubmittedMessage()
-      for (const owner of owners.docs) await sendPushToUser(payload, owner.id, message).catch(() => {})
+      await pushToUsers(payload, owners.docs.map((o) => o.id), message, {
+        context: { userId: user.id },
+        errorText: '[onboarding/role] пуш владельцам не отправлен',
+      })
     } catch (err) {
       payload.logger.warn({ err }, '[onboarding/role] пуш владельцам не отправлен')
     }

@@ -2,7 +2,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 
 import type { Announcement } from '../payload-types'
 import { buildAnnouncementMessage } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 
 // Фан-аут объявления (afterChange). В ОТЛИЧИЕ от фан-аута расписания (M2) НЕ создаёт
@@ -65,15 +65,10 @@ export const fanOutAnnouncement: CollectionAfterChangeHook<Announcement> = async
     }
 
     const message = buildAnnouncementMessage()
-    let pushed = 0
-    for (const parentId of parentIds) {
-      try {
-        await sendPushToUser(payload, parentId, message)
-        pushed++
-      } catch (pushErr) {
-        payload.logger.error({ pushErr, announcementId: doc.id, parentId }, '[announce] пуш не отправлен (лента не затронута)')
-      }
-    }
+    const { pushed } = await pushToUsers(payload, parentIds, message, {
+      context: { announcementId: doc.id },
+      errorText: '[announce] пуш не отправлен (лента не затронута)',
+    })
 
     payload.logger.info(
       `[announce] объявление ${doc.id} (${scope}, групп: ${groupIds.length}): пуш ${pushed}/${parentIds.size} родителям`,

@@ -3,7 +3,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 import type { Question } from '../payload-types'
 import { groupCoachIds } from '../lib/coaches'
 import { buildQuestionMessage } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 
 // Фан-аут вопроса родителя (afterChange create). Направление ОБРАТНОЕ M2/PR10:
@@ -31,15 +31,10 @@ export const fanOutQuestion: CollectionAfterChangeHook<Question> = async ({ doc,
     }
 
     const message = buildQuestionMessage()
-    let pushed = 0
-    for (const coachId of coaches) {
-      try {
-        await sendPushToUser(payload, coachId, message)
-        pushed++
-      } catch (pushErr) {
-        payload.logger.error({ pushErr, questionId: doc.id, coachId }, '[question] пуш тренеру не отправлен (инбокс не затронут)')
-      }
-    }
+    const { pushed } = await pushToUsers(payload, coaches, message, {
+      context: { questionId: doc.id },
+      errorText: '[question] пуш тренеру не отправлен (инбокс не затронут)',
+    })
     payload.logger.info(`[question] вопрос ${doc.id} группа ${groupId}: пуш ${pushed}/${coaches.length} тренерам`)
   } catch (err) {
     payload.logger.error({ err, questionId: doc.id }, '[question] фан-аут вопроса упал')

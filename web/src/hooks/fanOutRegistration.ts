@@ -1,4 +1,4 @@
-import type { CollectionAfterChangeHook } from 'payload'
+import type { CollectionAfterChangeHook, Payload } from 'payload'
 
 import type { ChildRegistration } from '../payload-types'
 import {
@@ -6,14 +6,11 @@ import {
   buildRegistrationParentReviewMessage,
   buildRegistrationSubmittedMessage,
 } from '../lib/push/message'
-import { sendPushToUser } from '../lib/push/send'
+import { pushToUser, pushToUsers } from '../lib/push/fanout'
 import { relId } from '../lib/relId'
 
 // Заявка демо-тур, если демо-аккаунт (ребёнок) или предложенный родитель — демо-пользователь.
-const isDemoActor = async (
-  payload: Parameters<typeof sendPushToUser>[0],
-  doc: ChildRegistration,
-): Promise<boolean> => {
+const isDemoActor = async (payload: Payload, doc: ChildRegistration): Promise<boolean> => {
   for (const ref of [doc.account, doc.proposedParent]) {
     const id = relId(ref)
     if (id == null) continue
@@ -61,18 +58,25 @@ export const fanOutRegistration: CollectionAfterChangeHook<ChildRegistration> = 
         overrideAccess: true,
       })
       const message = buildRegistrationSubmittedMessage()
-      for (const owner of owners.docs) {
-        await sendPushToUser(payload, owner.id, message).catch(() => {})
-      }
+      await pushToUsers(payload, owners.docs.map((o) => o.id), message, {
+        context: { registrationId: doc.id },
+        errorText: '[registration] пуш владельцам не отправлен',
+      })
     } else if (doc.status === 'parent_review') {
       const parentId = relId(doc.proposedParent)
       if (parentId != null) {
-        await sendPushToUser(payload, Number(parentId), buildRegistrationParentReviewMessage()).catch(() => {})
+        await pushToUser(payload, parentId, buildRegistrationParentReviewMessage(), {
+          context: { registrationId: doc.id },
+          errorText: '[registration] пуш родителю не отправлен',
+        })
       }
     } else if (doc.status === 'accepted' || doc.status === 'rejected') {
       const accountId = relId(doc.account)
       if (accountId != null) {
-        await sendPushToUser(payload, Number(accountId), buildRegistrationDecidedMessage(doc.status)).catch(() => {})
+        await pushToUser(payload, accountId, buildRegistrationDecidedMessage(doc.status), {
+          context: { registrationId: doc.id },
+          errorText: '[registration] пуш о решении по заявке не отправлен',
+        })
       }
     }
   } catch (err) {
