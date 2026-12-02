@@ -33,17 +33,19 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 
-    try {
-      await payload.findByID({
-        collection: 'chat-topics',
-        id: topicId,
-        depth: 0,
-        user,
-        overrideAccess: false,
-      })
-    } catch {
-      return NextResponse.json({ ok: false }, { status: 404 })
-    }
+    // Участие проверяем чтением темы ПОД ролью (overrideAccess:false) — не участник
+    // не отметит прочтение чужой темы. disableErrors: «нет темы» или «не наша» —
+    // это null, а не исключение: иначе сбой базы выглядел бы так же, как отказ
+    // (раньше оба случая давали 404, и по журналу нельзя было их различить).
+    const topic = await payload.findByID({
+      collection: 'chat-topics',
+      id: topicId,
+      depth: 0,
+      user,
+      overrideAccess: false,
+      disableErrors: true,
+    })
+    if (!topic) return NextResponse.json({ ok: false }, { status: 404 })
 
     await markTopicRead(payload, user.id, topicId)
 

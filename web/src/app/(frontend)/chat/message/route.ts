@@ -33,18 +33,17 @@ export const POST = async (req: Request): Promise<Response> => {
     const input = parseMessageCreate(raw)
     if (!input) return NextResponse.json({ ok: false }, { status: 400 })
 
-    let topic
-    try {
-      topic = await payload.findByID({
-        collection: 'chat-topics',
-        id: input.topicId,
-        depth: 0,
-        user,
-        overrideAccess: false,
-      })
-    } catch {
-      return NextResponse.json({ ok: false }, { status: 404 })
-    }
+    // disableErrors: «нет темы» или «не наша» — это null, а не исключение:
+    // иначе сбой базы выглядел бы так же, как отказ (раньше оба случая давали
+    // 404, и по журналу нельзя было их различить).
+    const topic = await payload.findByID({
+      collection: 'chat-topics',
+      id: input.topicId,
+      depth: 0,
+      user,
+      overrideAccess: false,
+      disableErrors: true,
+    })
     if (!topic) return NextResponse.json({ ok: false }, { status: 404 })
     if (topic.closed) return NextResponse.json({ ok: false, reason: 'closed' }, { status: 409 })
 

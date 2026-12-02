@@ -13,7 +13,11 @@ export const PATCH = async (req: Request): Promise<Response> => {
   const body = (await req.json().catch(() => null)) as { playerId?: unknown; groupId?: unknown } | null
   const playerId = Number(body?.playerId)
   const groupId = Number(body?.groupId)
-  if (!Number.isInteger(playerId) || !Number.isInteger(groupId)) return NextResponse.json({ ok: false }, { status: 400 })
+  // id 0 — не строка (Number('') и Number(null) дают 0, а 0 проходит проверку
+  // «целое»): такой запрос — мусорный ввод, а не «перевести ребёнка №0».
+  if (!Number.isInteger(playerId) || playerId <= 0 || !Number.isInteger(groupId) || groupId <= 0) {
+    return NextResponse.json({ ok: false }, { status: 400 })
+  }
 
   // isFullOwner, не isOwner: демо-владелец скоупится демо-филиалом (D-029/#166), иначе
   // мог бы переместить демо-ребёнка в живой филиал (демо→живое протекание).
@@ -27,10 +31,14 @@ export const PATCH = async (req: Request): Promise<Response> => {
   if (!allowed) return NextResponse.json({ ok: false }, { status: 403 })
 
   try {
+    // disableErrors: «нет такого ребёнка» или «не в твоём скоупе» — это null, а не
+    // исключение. Раньше оба случая (нет записи И сбой базы) давали один и тот
+    // же 404, и по журналу нельзя было их различить.
     const [player, targetGroup] = await Promise.all([
-      payload.findByID({ collection: 'players', id: playerId, depth: 0, user, overrideAccess: false }),
-      payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true }),
+      payload.findByID({ collection: 'players', id: playerId, depth: 0, user, overrideAccess: false, disableErrors: true }),
+      payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true, disableErrors: true }),
     ])
+    if (!player || !targetGroup) return NextResponse.json({ ok: false }, { status: 404 })
     const playerBranch = relId(player.branch)
     const targetBranch = relId(targetGroup.branch)
     // Аудит #057 (вектор b): при player.branch === null (поле nullable; createInOwnGroup
@@ -43,7 +51,10 @@ export const PATCH = async (req: Request): Promise<Response> => {
     // тот же класс, что уже отмечен в /chat/topic и /parent/question.
     await payload.update({ collection: 'players', id: playerId, data: { group: groupId, branch: targetBranch ?? undefined }, overrideAccess: true, user })
     return NextResponse.json({ ok: true })
-  } catch {
-    return NextResponse.json({ ok: false }, { status: 404 })
+  } catch (err) {
+    // Причина не теряется: раньше ошибка гасилась молча и уходила в 404 — сбой
+    // базы выглядел как «нет такого ребёнка».
+    payload.logger.error({ err, playerId, groupId }, '[coach/player-group] перевод ребёнка в группу не удался')
+    return NextResponse.json({ ok: false }, { status: 500 })
   }
 }
