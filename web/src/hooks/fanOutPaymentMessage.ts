@@ -3,6 +3,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 import { buildPaymentMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
 import { demoFlagOfUser, sameNature } from '../lib/push/owners'
+import { readByIdOrNull } from '../lib/dbRead'
 import { relId } from '../lib/relId'
 
 // Фан-аут сообщения в платёжном диалоге (доводка 09.08): раньше нить не уведомляла
@@ -43,9 +44,18 @@ export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, ope
   const authorId = relId((doc as { author?: unknown }).author)
 
   try {
-    const thread = await payload
-      .findByID({ collection: 'payment-threads', id: threadId, depth: 0, overrideAccess: true })
-      .catch(() => null)
+    // Сбой базы — НЕ «диалога нет»: причина в журнале (канон lib/dbRead.ts).
+    // Раньше `.catch(() => null)` выглядел как «платёжного диалога нет» — весь
+    // фан-аут пропускался молча, и по журналу было не видно, что адресат просто
+    // не узнал.
+    const thread = await readByIdOrNull<{ parent?: unknown; branch?: unknown }>(
+      payload,
+      { collection: 'payment-threads', id: threadId },
+      {
+        context: { threadId, messageId: (doc as { id?: number }).id },
+        errorText: '[payment-chat] диалог не прочитан — фан-аут упущен',
+      },
+    )
     if (!thread) return doc
 
     const parentId = relId(thread.parent)

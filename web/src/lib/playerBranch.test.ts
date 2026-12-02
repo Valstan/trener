@@ -35,12 +35,15 @@ describe('playerBranchId — чистая часть правила', () => {
 })
 
 // Мок загрузки группы: findByID отдаёт группу или падает (сбой чтения).
+// Logger нужен, потому что чтение идёт через канон (lib/dbRead.ts): сбой базы —
+// это null (откат на собственный филиал ребёнка) + причина в журнале.
 const payloadWith = (group: { id: number; branch?: unknown } | null | 'error') =>
   ({
     findByID: vi.fn(async () => {
       if (group === 'error') throw new Error('группа не прочиталась')
       return group
     }),
+    logger: { error: vi.fn() },
   }) as unknown as Payload
 
 describe('resolvePlayerBranch — правило целиком (группа приходит числом)', () => {

@@ -1,5 +1,8 @@
 import type { Payload } from 'payload'
 
+import type { Group } from '@/payload-types'
+
+import { readByIdOrNull } from './dbRead'
 import { relId } from './relId'
 
 // Тренеры группы — ОДНО правило на проект.
@@ -33,12 +36,22 @@ export const groupCoachIds = (group: { coaches?: unknown } | null | undefined): 
 // Служебное чтение: overrideAccess (G90 — иначе чтение групп снова дёрнуло бы их
 // access). Группа не нашлась — пустой список: «тренеров нет» и «группы нет» для
 // отправителя пуша одно и то же.
+//
+// СБОЙ БАЗЫ — НЕ «группы нет»: читаем через канон (lib/dbRead.ts), причина уходит в
+// журнал. Раньше `.catch(() => null)` делал сбой базы неотличимым от «группы нет» —
+// вопрос тренера или комментарий к матчу оставался без пуша тренерам, и по журналу
+// было не видно, что тренер просто не узнал.
 export const groupCoaches = async (
   payload: Payload,
   groupId: number | string,
 ): Promise<number[]> => {
-  const group = await payload
-    .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
-    .catch(() => null)
+  const group = await readByIdOrNull<Group>(
+    payload,
+    { collection: 'groups', id: groupId },
+    {
+      context: { groupId },
+      errorText: '[push] группа не прочиталась — тренеры не узнали',
+    },
+  )
   return groupCoachIds(group)
 }

@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import type { Group } from '@/payload-types'
+import { readByIdOrNull } from './dbRead'
 import { relId } from './relId'
 
 // КАНОН «филиал ребёнка» (ADR-0011: одна реализация правила, читают все).
@@ -26,7 +27,11 @@ import { relId } from './relId'
 //
 // ОТКАТ ПРИ СБОЕ (сохранён из всех копий): если группу не удалось прочитать — берём
 // собственный филиал ребёнка. Отсутствие группы не должно оставлять филиал
-// неизвестным там, где он у ребёнка есть.
+// неизвестным там, где он у ребёнка.
+//
+// Откат СОХРАНЁН, но причина больше не теряется: читаем через канон
+// (lib/dbRead.ts) — сбой базы попадает в журнал, а «группы нет» остаётся штатным
+// молчанием. Раньше `.catch(() => null)` делал оба случая одинаковыми.
 
 /** Чистая часть правила: филиал группы ?? филиал ребёнка. */
 export const playerBranchId = (
@@ -51,9 +56,14 @@ export const resolvePlayerBranch = async (
   const groupId = relId(player?.group)
   const group =
     groupId != null
-      ? await payload
-          .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
-          .catch(() => null)
+      ? await readByIdOrNull<Group>(
+          payload,
+          { collection: 'groups', id: groupId },
+          {
+            context: { groupId },
+            errorText: '[branch] группа ребёнка не прочиталась — филиал взят собственный',
+          },
+        )
       : null
   return { group, branchId: playerBranchId({ group: group ?? undefined, branch: player?.branch }) }
 }

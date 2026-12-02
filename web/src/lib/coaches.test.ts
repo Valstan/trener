@@ -29,8 +29,13 @@ describe('groupCoachIds — канон «тренеры группы»', () => {
 // fanOutQuestionReply, fanOutMatchComment) — каждый сам звал findByID и сам
 // разбирал ответ. Теперь загрузка одна, а копии разбирать результат не могут.
 describe('groupCoaches — загрузка группы и тренеров в одном месте', () => {
+  // Мок payload: findByID + logger. Logger нужен, потому что чтение идёт через
+  // канон (lib/dbRead.ts): сбой базы — это null + причина в журнале.
   const payloadWith = (findByID: () => Promise<unknown>): Payload =>
-    ({ findByID: vi.fn(findByID) } as unknown as Payload)
+    ({
+      findByID: vi.fn(findByID),
+      logger: { error: vi.fn() },
+    } as unknown as Payload)
 
   it('тренеры группы — числа', async () => {
     const payload = payloadWith(async () => ({ id: 3, coaches: [7, { id: 8 }] }))
@@ -49,6 +54,8 @@ describe('groupCoaches — загрузка группы и тренеров в 
       id: 3,
       depth: 0,
       overrideAccess: true,
+      // «Группы нет» — штатный null, а не исключение (сбой базы остаётся сбоем).
+      disableErrors: true,
     })
   })
 
@@ -58,5 +65,21 @@ describe('groupCoaches — загрузка группы и тренеров в 
     })
 
     expect(await groupCoaches(payload, 3)).toEqual([])
+  })
+
+  it('СБОЙ БАЗЫ виден в журнале: тренеры не узнали — и по журналу это видно', async () => {
+    // Главное отличие правки: раньше `.catch(() => null)` делал сбой базы
+    // неотличимым от «у группы нет тренеров» — вопрос тренера оставался без пуша,
+    // и по журналу было не видно ПОЧЕМУ.
+    const error = vi.fn()
+    const payload = {
+      findByID: vi.fn(async () => {
+        throw new Error('база недоступна')
+      }),
+      logger: { error },
+    } as unknown as Payload
+
+    expect(await groupCoaches(payload, 3)).toEqual([])
+    expect(error).toHaveBeenCalledTimes(1)
   })
 })

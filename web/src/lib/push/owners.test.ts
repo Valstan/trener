@@ -98,6 +98,9 @@ describe('demoFlagOfUser', () => {
         if (!found) throw new Error('NotFound')
         return found
       }),
+      // Logger нужен, потому что чтение идёт через канон (lib/dbRead.ts): сбой базы —
+      // это null + причина в журнале.
+      logger: { error: vi.fn() },
     }) as unknown as Payload
 
   it('демо-пользователь — признак demo', async () => {
