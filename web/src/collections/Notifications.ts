@@ -1,7 +1,7 @@
-import type { Access, CollectionConfig, Where } from 'payload'
+import type { Access, CollectionConfig } from 'payload'
 
 import { adminOnly } from '../access/adminOnly'
-import { adminBranchId, branchSessionIds, coachSessionIds, isFullOwner, isCoach, isParent } from '../access/roles'
+import { collectionReadScope } from '../access/readScope'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 // Уведомление родителю об изменении/отмене тренировки.
@@ -29,29 +29,11 @@ import { denyParentWithoutConsent } from '@/lib/consentGate'
 // родитель не может PATCH'ем поставить чужой/откатить статус. read — scoped:
 // родитель видит свои, тренер — по сессиям своих групп (плоский `{session:{in:…}}`,
 // не вложенный relationship-where — критик H2).
-const readNotifications: Access = async ({ req }) => {
-  const { user } = req
-  if (!user) return false
-  if (isFullOwner(user)) return true
-  // Админ филиала — уведомления/RSVP сессий групп своего филиала (M5).
-  const branch = adminBranchId(user)
-  if (branch != null) {
-    const ids = await branchSessionIds(req, branch)
-    if (!ids.length) return false
-    return { session: { in: ids } }
-  }
-  if (isCoach(user)) {
-    const ids = await coachSessionIds(req, user.id)
-    if (!ids.length) return false
-    const where: Where = { session: { in: ids } }
-    return where
-  }
-  if (isParent(user)) {
-    const where: Where = { parent: { equals: user.id } }
-    return where
-  }
-  return false
-}
+// Скоуп чтения — канон (access/readScope.ts): персонал — по сессиям своих
+// групп/филиала, родитель — свои записи. Копия этого правила стояла здесь и в
+// Rsvps (обе — «по тренировке»); теперь она одна.
+const readNotifications: Access = async ({ req }) =>
+  collectionReadScope(req, req.user, { relation: 'session', parentScope: 'own' })
 
 export const Notifications: CollectionConfig = {
   slug: 'notifications',
