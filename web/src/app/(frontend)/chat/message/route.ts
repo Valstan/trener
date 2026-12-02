@@ -2,8 +2,8 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { adminBranchId, isChild, isCoach, isOwner } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
+import { authorRoleOf } from '@/lib/authorRole'
 import { parseMessageCreate } from '@/lib/chatInput'
 import { markTopicRead } from '@/lib/chatRead'
 import { relId } from '@/lib/relId'
@@ -50,7 +50,14 @@ export const POST = async (req: Request): Promise<Response> => {
     const groupId = relId(topic.group)
     const branchId = relId(topic.branch)
 
-    const authorRole = isOwner(user) || adminBranchId(user) != null ? 'staff' : isCoach(user) ? 'coach' : isChild(user) ? 'child' : 'parent'
+    // Роль автора — канон (lib/authorRole.ts). Раньше здесь стояла своя копия
+    // правила, и копия в комментариях к матчу забывала админа филиала.
+    const authorRole = authorRoleOf(user)
+    // Роль не распознана → сообщение не отправляем (fail-closed). Практически
+    // недостижимо: тему чата без роли не видно (access/chatScope.ts отдаёт
+    // заявителю без подтверждённой роли false) — до сюда доходит только
+    // участник комнаты.
+    if (!authorRole) return NextResponse.json({ ok: false }, { status: 403 })
 
     await payload.create({
       collection: 'chat-messages',

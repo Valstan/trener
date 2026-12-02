@@ -6,8 +6,9 @@ import { redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import React from 'react'
 
-import { adminBranchId, isChild, isCoach, isFullOwner, isOwner, isParent, isPending } from '@/access/roles'
+import { isChild, isCoach, isFullOwner, isOwner, isParent, isPending } from '@/access/roles'
 import { allowedChatTargets } from '@/access/chatScope'
+import { isStaffUser } from '@/lib/authorRole'
 import { readMomentsByTopic } from '@/lib/chatRead'
 import { formatRuDateTime } from '@/lib/formatDate'
 import { relId } from '@/lib/relId'
@@ -38,7 +39,7 @@ const ChatPage = async () => {
 
   const parentOnly = isParent(user) && !isCoach(user) && !isOwner(user)
   const tabs: Tab[] = isChild(user) ? CHILD_TABS : parentOnly ? PARENT_TABS : COACH_TABS
-  const canStartTopic = isOwner(user) || adminBranchId(user) != null || isCoach(user)
+  const canStartTopic = isStaffUser(user) || isCoach(user)
 
   // Темы в скоупе (scoped read сам ограничит видимость). Свежие — сверху; тема без
   // сообщений всё равно должна быть видна, поэтому вторая сортировка по созданию.

@@ -33,6 +33,7 @@ const CONSENT_HOME = 'lib/consent.ts'
 const GROUP_CHILDREN_HOME = 'lib/groupChildren.ts'
 const MATCHES_HOME = 'lib/matches.ts'
 const PUSH_OWNERS_HOME = 'lib/push/owners.ts'
+const AUTHOR_ROLE_HOME = 'lib/authorRole.ts'
 
 const walk = (dir: string): string[] => {
   const out: string[] = []
@@ -83,6 +84,33 @@ const stripComments = (code: string): string =>
  * гейт на regex-литерал её не видел (промт КАРМАНА #537).
  */
 const INLINE_AT_CHECK = /(?:includes|indexOf|lastIndexOf)\s*\(\s*['"`]@['"`]\s*\)/
+
+/**
+ * Инлайновая копия правила «кто персонал»: `isOwner(user) || adminBranchId(user) != null`.
+ *
+ * Владелец сети ИЛИ админ филиала (в т.ч. демо-варианты). Копия этой связки
+ * стояла в четырёх местах, и в одном из них (комментарий к матчу) админа филиала
+ * забыли: он получал 403 по форме, которую ему показали.
+ */
+const INLINE_STAFF_PREDICATE = /isOwner\s*\(\s*[\w.]+\s*\)\s*\|\|\s*adminBranchId\s*\(/
+
+/**
+ * Инлайновая копия правила «роль автора»: разбор ролей тернарной цепочкой
+ * (`isOwner(user) ? 'staff' : isCoach(user) ? 'coach' : …`).
+ *
+ * Ловится по началу цепочки — ветке владельца сети: она была в чате и в
+ * комментариях к матчу, и обе разошлись с каноном.
+ */
+const INLINE_AUTHOR_ROLE = /isOwner\s*\(\s*[\w.]+\s*\)\s*\?/
+
+/** Места, которые ДОЛЖНЫ читать правило роли автора из канона. */
+const AUTHOR_ROLE_CONSUMERS = [
+  'app/(frontend)/chat/message/route.ts',
+  'app/(frontend)/match/comment/route.ts',
+  'app/(frontend)/payment-chat/message/route.ts',
+  'app/(frontend)/chat/page.tsx',
+  'app/(frontend)/coach/payments/page.tsx',
+]
 
 /**
  * Инлайновая копия правила демо-изоляции адресатов: сравнение «природа адресата =
@@ -495,5 +523,42 @@ describe('канон правил — в одном месте (ADR-0011)', () =
       .filter(({ code }) => INLINE_DEMO_FLAG_READ.test(stripComments(code)))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
+  })
+
+  // Правило «кем считается автор сообщения» (промт КАРМАНА #902) было написано в
+  // ТРЁХ маршрутах — своими словами. Копии разошлись по тому, кто «персонал»: чат и
+  // платёжный диалог считали админа филиала персоналом, а комментарий к матчу — нет.
+  // Админ филиала открывал матч своей группы, видел форму комментария и получал
+  // 403 по форме, которую ему показали.
+
+  it('правило «роль автора» определено ровно в одном месте — lib/authorRole.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== AUTHOR_ROLE_HOME)
+      .filter(({ code }) => /const\s+(authorRoleOf|isStaffUser)\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии правила «кто персонал» нет (isOwner(user) || adminBranchId(user))', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== AUTHOR_ROLE_HOME)
+      .filter(({ code }) => INLINE_STAFF_PREDICATE.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии правила «роль автора» нет (разбор ролей тернарной цепочкой)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== AUTHOR_ROLE_HOME)
+      .filter(({ code }) => INLINE_AUTHOR_ROLE.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it.each(AUTHOR_ROLE_CONSUMERS)('$file читает правило роли автора из канона', (file) => {
+    const code = stripComments(readFileSync(`${SRC}/${file}`, 'utf8'))
+    expect(code, `${file}: правило роли автора читается не из канона`).toContain(
+      '@/lib/authorRole',
+    )
   })
 })

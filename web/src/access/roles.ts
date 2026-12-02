@@ -21,7 +21,7 @@ import { relId } from '@/lib/relId'
 // ─────────────────────────────────────────────────────────────────────────────
 
 type Roleish = { roles?: string[] | null } | null | undefined
-type Branchish = Roleish & {
+export type Branchish = Roleish & {
   demo?: boolean | null
   branch?: { id: string | number } | string | number | null
 }

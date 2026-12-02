@@ -2,8 +2,9 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { adminBranchId, isOwner, isParent } from '@/access/roles'
+import { isParent } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
+import { isStaffUser } from '@/lib/authorRole'
 import { parentBranchIds } from '@/lib/paymentBranch'
 
 export const POST = async (req: Request): Promise<Response> => {
@@ -54,7 +55,7 @@ export const POST = async (req: Request): Promise<Response> => {
 
     // Бухгалтерия = владелец ИЛИ админ филиала (нить его филиала — гейт держит
     // scoped read выше: findByID под ролью не отдаст чужую нить).
-    const isStaff = isOwner(user) || adminBranchId(user) != null
+    const isStaff = isStaffUser(user)
     if (!thread || !(isParent(user) || isStaff)) return NextResponse.json({ ok: false }, { status: 403 })
     const now = new Date().toISOString()
     // authorName: имя, а не email — email сотрудника попадал в НЕИЗМЕНЯЕМОЕ
