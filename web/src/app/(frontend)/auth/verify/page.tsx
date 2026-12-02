@@ -24,7 +24,11 @@ const VerifyPage = async ({
     try {
       const payload = await getPayload({ config })
       valid = await peekLoginToken(payload, token)
-    } catch {
+    } catch (err) {
+      // Сбой базы — НЕ «ссылка недействительна»: причина уходит в журнал, экран
+      // прежний. Раньше `catch { valid = false }` превращал упавшую базу в «ссылка
+      // истекла» — по журналу одно от другого нельзя было отличить.
+      console.error('[auth/verify] проверка токена не прошла', err)
       valid = false
     }
   }

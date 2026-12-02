@@ -6,6 +6,8 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
+import type { Branch } from '@/payload-types'
+import { readByIdOrNull } from '@/lib/dbRead'
 import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuDate } from '@/lib/formatDate'
 import { resolvePlayerBranch } from '@/lib/playerBranch'
@@ -32,16 +34,33 @@ const PlayerPaymentsPage = async ({ params }: { params: Promise<{ id: string }> 
   if (!Number.isInteger(playerId) || playerId <= 0) notFound()
 
   // Ребёнок — ПОД ролью (scoped read сам ограничит филиалом админа).
-  const player = await payload
-    .findByID({ collection: 'players', id: playerId, depth: 0, user, overrideAccess: false })
-    .catch(() => null)
+  // disableErrors: «нет такого ребёнка» (или он не ваш) — null (страница 404), а
+  // сбой базы — исключение: раньше `.catch(() => null)` делал оба случая
+  // одинаковыми, и бухгалтер при упавшей базе видел «страница не найдена».
+  const player = await payload.findByID({
+    collection: 'players',
+    id: playerId,
+    depth: 0,
+    user,
+    overrideAccess: false,
+    disableErrors: true,
+  })
   if (!player) notFound()
 
   // Филиал ребёнка — по общему правилу (lib/playerBranch.ts): филиал ЕГО группы,
   // иначе собственный филиал ребёнка.
   const { group, branchId } = await resolvePlayerBranch(payload, player)
+  // Филиал — обогащающее чтение (подпись и цена): «филиала нет» — тихий null, а
+  // сбой базы — причина в журнале (канон lib/dbRead.ts). Экран рисуется как раньше.
   const branch = branchId != null
-    ? await payload.findByID({ collection: 'branches', id: branchId, depth: 0, overrideAccess: true }).catch(() => null)
+    ? await readByIdOrNull<Branch>(
+        payload,
+        { collection: 'branches', id: branchId, depth: 0 },
+        {
+          context: { branchId },
+          errorText: '[coach/payments] филиал ребёнка не прочитан — подпись и цена без филиала',
+        },
+      )
     : null
   const fee = feeForGroup(group?.monthlyFee, branch?.monthlyFee ?? null)
 

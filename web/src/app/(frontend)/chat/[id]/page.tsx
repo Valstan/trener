@@ -40,18 +40,17 @@ const TopicPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   // (аудит #057 (c); раньше гейт стоял только на /parent).
   await requireConsentPage(payload, user)
 
-  let topic
-  try {
-    topic = await payload.findByID({
-      collection: 'chat-topics',
-      id: topicId,
-      depth: 0,
-      user,
-      overrideAccess: false,
-    })
-  } catch {
-    notFound()
-  }
+  // disableErrors: «нет такой темы» — null (страница 404), а сбой базы —
+  // исключение: раньше `catch { notFound() }` делал оба случая одинаковыми, и при
+  // упавшей базе участник чата видел «страница не найдена» вместо отказа по делу.
+  const topic = await payload.findByID({
+    collection: 'chat-topics',
+    id: topicId,
+    depth: 0,
+    user,
+    overrideAccess: false,
+    disableErrors: true,
+  })
   if (!topic) notFound()
 
   const messages = await payload.find({

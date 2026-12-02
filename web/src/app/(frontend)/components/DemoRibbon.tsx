@@ -34,6 +34,9 @@ export const DemoRibbon = async () => {
     const { user } = await payload.auth({ headers: await nextHeaders() })
     isDemoUser = isDemo(user)
   } catch {
+    // ожидаемо: отказ НАМЕРЕННЫЙ — плашка не влияет ни на данные, ни на права, и её
+    // отсутствие — не дефект. Поэтому и в журнал ничего не пишем: падение базы
+    // иначе плодило бы запись на каждой странице.
     return null
   }
 

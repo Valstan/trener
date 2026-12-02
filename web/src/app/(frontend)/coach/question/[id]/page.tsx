@@ -5,6 +5,8 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { adminBranchId, branchGroupIds, coachGroupIds, hasRole, isOwner } from '@/access/roles'
+import type { Group, User } from '@/payload-types'
+import { readByIdOrNull } from '@/lib/dbRead'
 import { relId } from '@/lib/relId'
 
 import { AppShell, staffTabs } from '../../../components/AppShell'
@@ -48,14 +50,31 @@ const CoachThreadPage = async ({ params }: { params: Promise<{ id: string }> }) 
     if (!groupIds.includes(groupId ?? -1)) notFound()
   }
 
+  // Обогащающие чтения (подпись нитки: группа и родитель). «Записи нет» — тихий
+  // null, сбой базы — причина в журнале (канон lib/dbRead.ts). Раньше тут стояло
+  // `.catch(() => null)`: сбой базы тихо убирал имя группы/родителя из подписи,
+  // страница рисовалась, и по журналу было не видно, что часть данных не прочитана.
+  // Экран рисуется ровно как раньше — меняется только то, что видно в журнале.
   const [group, parent, replies] = await Promise.all([
     groupId != null
-      ? payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true }).catch(() => null)
+      ? readByIdOrNull<Group>(
+          payload,
+          { collection: 'groups', id: groupId, depth: 0 },
+          {
+            context: { groupId },
+            errorText: '[coach/question] группа не прочиталась — подпись нитки без названия группы',
+          },
+        )
       : null,
     relId(question.parent) != null
-      ? payload
-          .findByID({ collection: 'users', id: relId(question.parent)!, depth: 0, overrideAccess: true })
-          .catch(() => null)
+      ? readByIdOrNull<User>(
+          payload,
+          { collection: 'users', id: relId(question.parent)!, depth: 0 },
+          {
+            context: { parentId: relId(question.parent) },
+            errorText: '[coach/question] родитель не прочитан — подпись нитки без имени родителя',
+          },
+        )
       : null,
     payload.find({
       collection: 'question-messages',

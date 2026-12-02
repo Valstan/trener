@@ -22,10 +22,18 @@ const MatchPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   if (!user) redirect('/login')
   if (isPending(user)) redirect('/pending')
 
-  let match
-  try {
-    match = await payload.findByID({ collection: 'matches', id: matchId, depth: 0, user, overrideAccess: false })
-  } catch { notFound() }
+  // disableErrors: «нет такого матча» — null (страница 404), а сбой базы —
+  // исключение: раньше `catch { notFound() }` делал оба случая одинаковыми, и при
+  // упавшей базе родитель видел «страница не найдена» вместо отказа по делу.
+  const match = await payload.findByID({
+    collection: 'matches',
+    id: matchId,
+    depth: 0,
+    user,
+    overrideAccess: false,
+    disableErrors: true,
+  })
+  if (!match) notFound()
   const view = (await resolveMatchViews(payload, [match]))[0]
   if (!view) notFound()
   const comments = await payload.find({ collection: 'match-comments', where: { match: { equals: matchId } }, sort: 'createdAt', limit: 500, pagination: false, depth: 0, user, overrideAccess: false })

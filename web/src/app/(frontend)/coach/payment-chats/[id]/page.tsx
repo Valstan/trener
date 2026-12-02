@@ -19,7 +19,10 @@ const Page = async ({ params }: { params: Promise<{ id: string }> }) => {
   // Админ филиала — тоже бухгалтерия (scoped read ограничит его нитями филиала).
   if (!isOwner(user) && adminBranchId(user) == null) redirect('/home')
   const id = Number((await params).id)
-  const thread = await payload.findByID({ collection: 'payment-threads', id, depth: 1, user, overrideAccess: false }).catch(() => null)
+  // disableErrors: «нет такого диалога» (или он не ваш) — null (страница 404), а
+  // сбой базы — исключение: раньше `.catch(() => null)` делал оба случая
+  // одинаковыми, и бухгалтер при упавшей базе видел «страница не найдена».
+  const thread = await payload.findByID({ collection: 'payment-threads', id, depth: 1, user, overrideAccess: false, disableErrors: true })
   if (!thread) notFound()
   const [children, messages] = await Promise.all([
     payload.find({ collection: 'players', where: { parent: { equals: relId(thread.parent) } }, depth: 1, limit: 100, overrideAccess: true }),

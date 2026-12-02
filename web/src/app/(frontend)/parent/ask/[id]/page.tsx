@@ -5,6 +5,8 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { isParent, isPending } from '@/access/roles'
+import type { Group } from '@/payload-types'
+import { readByIdOrNull } from '@/lib/dbRead'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 
@@ -41,11 +43,20 @@ const ParentThreadPage = async ({ params }: { params: Promise<{ id: string }> })
   })
   if (!question || relId(question.parent) !== user.id) notFound()
 
+  // Обогащающее чтение (подпись: название группы). «Группы нет» — тихий null, а
+  // сбой базы — причина в журнале (канон lib/dbRead.ts). Раньше тут стояло
+  // `.catch(() => null)`: сбой базы тихо убирал название группы из подписи, и по
+  // журналу было не видно, что часть данных не прочитана. Экран прежний.
   const [group, replies] = await Promise.all([
     relId(question.group) != null
-      ? payload
-          .findByID({ collection: 'groups', id: relId(question.group)!, depth: 0, overrideAccess: true })
-          .catch(() => null)
+      ? readByIdOrNull<Group>(
+          payload,
+          { collection: 'groups', id: relId(question.group)!, depth: 0 },
+          {
+            context: { groupId: relId(question.group) },
+            errorText: '[parent/ask] группа не прочиталась — подпись нитки без названия группы',
+          },
+        )
       : null,
     payload.find({
       collection: 'question-messages',
