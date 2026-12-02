@@ -29,4 +29,47 @@ describe('readSubscriptions', () => {
     }))
     expect(result).toEqual({ player: { in: [10, 11] } })
   })
+
+  // Регресс на реальный дефект: админ филиала ЗАПИСЫВАЛ оплату безгрупповому
+  // ребёнку своего филиала (маршрут /coach/payment и хук stampSubscription это
+  // разрешают), а read-скоуп был УЖЕ скоупа записи — дети филиала без группы в
+  // него не попадали. Итог: запись есть, а на экране «Оплата» ребёнок показывался
+  // как «оплата не отмечена», и платёж не попадал в «Собрано за месяц».
+  it('админ филиала видит абонементы детей своего филиала — включая безгрупповых', async () => {
+    const find = vi.fn(async ({ collection }: { collection: string }) =>
+      collection === 'groups' ? { docs: [{ id: 10 }] } : { docs: [{ id: 20 }, { id: 21 }] },
+    )
+    const result = await readSubscriptions({
+      req: { user: { id: 4, roles: ['admin'], branch: 3 }, payload: { find } },
+    } as never)
+
+    // Дети филиала (группа 10 + безгрупповые) — по канону «дети филиала».
+    // Вторая ветка — денорм «филиал на момент оплаты»: платёж своего филиала
+    // остаётся виден своему филиалу, даже если ребёнка перевели в другую группу.
+    expect(result).toEqual({
+      or: [{ player: { in: [20, 21] } }, { branch: { equals: 3 } }],
+    })
+    // Правило читается из канона, а не пишется здесь своей копией.
+    expect(find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'players',
+        where: {
+          or: [
+            { group: { in: [10] } },
+            { and: [{ branch: { in: [3] } }, { group: { exists: false } }] },
+          ],
+        },
+      }),
+    )
+  })
+
+  it('админ филиала без детей не видит ничего', async () => {
+    const find = vi.fn(async ({ collection }: { collection: string }) =>
+      collection === 'groups' ? { docs: [] } : { docs: [] },
+    )
+    const result = await readSubscriptions({
+      req: { user: { id: 4, roles: ['admin'], branch: 3 }, payload: { find } },
+    } as never)
+    expect(result).toBe(false)
+  })
 })

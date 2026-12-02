@@ -6,6 +6,7 @@ import React from 'react'
 import Link from 'next/link'
 
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
+import { branchChildrenWhere } from '@/lib/branchChildren'
 import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuDate } from '@/lib/formatDate'
 import { loadOwnerBranch } from '@/lib/ownerBranch'
@@ -69,15 +70,14 @@ const CoachPaymentsPage = async ({ searchParams }: { searchParams: Promise<{ mon
   }
   // Дети в скоупе. Контекст филиала владельца включает и БЕЗГРУППОВЫХ детей
   // филиала (раньше выбранный контекст молча прятал их с экрана оплат).
+  // Правило «дети филиала» — канон (lib/branchChildren.ts).
   const players = await payload.find({
     collection: 'players',
     sort: 'name',
     limit: 1000,
     depth: 0,
     pagination: false,
-    where: ctxGroupIds
-      ? { or: [{ group: { in: ctxGroupIds } }, { and: [{ group: { exists: false } }, { branch: { equals: ctx } }] }] }
-      : {},
+    where: ctxGroupIds && ctx != null ? branchChildrenWhere([ctx], ctxGroupIds) : {},
     user,
     overrideAccess: false,
   })

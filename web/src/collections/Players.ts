@@ -5,6 +5,7 @@ import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
 import { cleanupPlayerRelations } from '../hooks/cleanupPlayerRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { adminBranchId, adminOrStaffField, branchGroupIds, branchIdsForGroups, coachGroupIds, isChild, isCoach, isFullOwner, isParent, ownerField } from '../access/roles'
+import { branchChildrenWhere } from '../lib/branchChildren'
 
 // Ребёнок (игрок).
 //
@@ -19,11 +20,12 @@ const readPlayers: Access = async ({ req }) => {
   const { user } = req
   if (!user) return false
   if (isFullOwner(user)) return true
-  // Админ филиала — контент групп своего филиала (M5).
+  // Админ филиала — контент групп своего филиала (M5). Правило «дети филиала»
+  // (группы филиала + безгрупповые дети филиала) — канон (lib/branchChildren.ts).
   const branch = adminBranchId(user)
   if (branch != null) {
     const ids = await branchGroupIds(req, branch)
-    return { or: [{ group: { in: ids } }, { and: [{ branch: { equals: branch } }, { group: { exists: false } }] }] }
+    return branchChildrenWhere([branch], ids)
   }
   if (isCoach(user)) {
     const ids = await coachGroupIds(req, user.id)
@@ -32,8 +34,7 @@ const readPlayers: Access = async ({ req }) => {
     // Раньше здесь стояла ПОБАЙТНАЯ копия этого правила (тот же find по группам и
     // та же сборка филиалов) — правило надо было искать в двух местах.
     const branches = await branchIdsForGroups(req, ids)
-    const where: Where = { or: [{ group: { in: ids } }, { and: [{ branch: { in: branches } }, { group: { exists: false } }] }] }
-    return where
+    return branchChildrenWhere(branches, ids)
   }
   if (isParent(user)) {
     const where: Where = { parent: { equals: user.id } }
