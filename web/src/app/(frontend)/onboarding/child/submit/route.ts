@@ -25,5 +25,10 @@ export const POST = async (req: Request): Promise<Response> => {
     }
     await payload.update({ collection: 'users', id: user.id, data: { name: childName }, overrideAccess: true })
     return NextResponse.json({ ok: true })
-  } catch { return NextResponse.json({ ok: false }, { status: 409 }) }
+  } catch (err) {
+    // Причина не теряется: раньше ошибка гасилась молча (пустой catch), и по
+    // журналу было не понять, почему родителю пришёл 409.
+    payload.logger.error({ err }, '[onboarding/child/submit] заявка ребёнка не сохранена')
+    return NextResponse.json({ ok: false }, { status: 409 })
+  }
 }

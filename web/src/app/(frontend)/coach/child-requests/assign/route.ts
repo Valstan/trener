@@ -11,17 +11,26 @@ export const POST = async (req: Request): Promise<Response> => {
   if (!user || !isFullOwner(user)) return NextResponse.json({ ok: false }, { status: 403 })
   const body = await req.json().catch(() => null) as { requestId?: unknown; parentId?: unknown } | null
   const requestId = Number(body?.requestId); const parentId = Number(body?.parentId)
-  if (!Number.isInteger(requestId) || !Number.isInteger(parentId)) return NextResponse.json({ ok: false }, { status: 400 })
+  if (!Number.isInteger(requestId) || requestId <= 0 || !Number.isInteger(parentId) || parentId <= 0) return NextResponse.json({ ok: false }, { status: 400 })
   try {
+    // disableErrors: «нет такой заявки/родителя» — это null, а не исключение.
+    // Раньше оба случая (нет записи И сбой базы) давали один и тот же 404, и по
+    // журналу нельзя было отличить «не наш id» от «упала база».
     const [parent, registration] = await Promise.all([
-      payload.findByID({ collection: 'users', id: parentId, depth: 0, overrideAccess: true }),
-      payload.findByID({ collection: 'child-registrations', id: requestId, depth: 0, overrideAccess: true }),
+      payload.findByID({ collection: 'users', id: parentId, depth: 0, overrideAccess: true, disableErrors: true }),
+      payload.findByID({ collection: 'child-registrations', id: requestId, depth: 0, overrideAccess: true, disableErrors: true }),
     ])
+    if (!parent || !registration) return NextResponse.json({ ok: false }, { status: 404 })
     if (!isParent(parent) || parent.status !== 'approved') return NextResponse.json({ ok: false }, { status: 400 })
     if (registration.status !== 'owner_review') return NextResponse.json({ ok: false }, { status: 409 })
     const branchId = relId(parent.branch)
     if (!branchId) return NextResponse.json({ error: 'Сначала назначьте родителю филиал' }, { status: 400 })
     await payload.update({ collection: 'child-registrations', id: requestId, data: { proposedParent: parent.id, branch: branchId, status: 'parent_review' }, overrideAccess: true })
     return NextResponse.json({ ok: true })
-  } catch { return NextResponse.json({ ok: false }, { status: 404 }) }
+  } catch (err) {
+    // Причина не теряется: раньше ошибка гасилась молча и уходила в 404 —
+    // сбой базы выглядел как «заявка не найдена», и по журналу это было не видно.
+    payload.logger.error({ err, requestId, parentId }, '[coach/child-requests/assign] назначить родителя не удалось')
+    return NextResponse.json({ ok: false }, { status: 500 })
+  }
 }

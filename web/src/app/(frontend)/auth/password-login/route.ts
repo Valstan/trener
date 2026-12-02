@@ -52,7 +52,9 @@ export const POST = async (req: Request): Promise<Response> => {
     try {
       result = await payload.login({ collection: 'users', data: { email, password } })
     } catch {
-      // Неверные учётные данные ИЛИ у аккаунта не задан пароль (вход только по ссылке).
+      // ожидаемо: неверные учётные данные ИЛИ у аккаунта не задан пароль (вход
+      // только по ссылке) — это штатный отказ, а не сбой сервера; в журнал ушли
+      // бы неверные попытки входа.
       return NextResponse.json({ ok: false, reason: 'invalid' }, { status: 401 })
     }
 

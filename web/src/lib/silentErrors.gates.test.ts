@@ -49,6 +49,91 @@ const sources = (): { rel: string; code: string }[] =>
       code: readFileSync(file, 'utf8'),
     }))
 
+// ─── Гейт «ошибка не теряется по дороге» ─────────────────────────────────────
+//
+// Класс дефекта (промт КАРМАНА #693): `catch { return NextResponse.json(...) }` —
+// ошибка поймана и превращена в ответ клиенту, но её ПРИЧИНА не попала никуда:
+// ни в журнал, ни в тело ответа. Для маршрута «назначить родителя» это значило,
+// что сбой базы выглядел как «заявка не найдена» (404) — а по журналу нельзя
+// было отличить «нет такого id» от «упала база».
+//
+// ПРАВИЛО: пойманная ошибка не должна теряться.
+//   • ошибка ПОИМЕНОВАНА (`catch (err)`) — её имя обязано встречаться в теле
+//     catch'а: её записали в журнал, пробросили, или передали куда-то
+//     (например, в разбор публичной ошибки Payload). Имя не упомянули —
+//     ошибка выброшена;
+//   • ошибка НЕ ПОИМЕНОВАНА (`catch {`) — тело обязано писать в журнал;
+//   • исключение — штатный отказ, где логировать нечего («нет записи», «нет
+//     доступа», «неверный пароль»): он помечается комментарием «ожидаемо».
+//
+// Старый гейт (выше) ловил только `.catch(() => {})` — пустой обработчик у
+// промисов. Форма «catch, который возвращает ответ» — другая, и в тот гейт
+// она не попадала.
+
+// Маршруты — область этого гейта (серверный код, который отвечает клиенту).
+const routes = (): { rel: string; code: string }[] =>
+  walk(join(SRC, 'app'))
+    .filter((file) => file.endsWith('route.ts'))
+    .map((file) => ({
+      rel: relative(SRC, file).split(sep).join('/'),
+      code: readFileSync(file, 'utf8'),
+    }))
+
+// Тело catch-блока: от открывающей скобки до парной закрывающей.
+const catchBodies = (code: string): { body: string; raw: string; name: string | null }[] => {
+  const out: { body: string; raw: string; name: string | null }[] = []
+  const re = /catch\s*(?:\(\s*(\w+)\s*\))?\s*\{/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code)) !== null) {
+    const open = code.indexOf('{', match.index)
+    let depth = 0
+    let end = open
+    for (; end < code.length; end++) {
+      if (code[end] === '{') depth++
+      else if (code[end] === '}') {
+        depth--
+        if (depth === 0) break
+      }
+    }
+    out.push({
+      body: code.slice(open + 1, end),
+      raw: code.slice(match.index, end + 1),
+      name: match[1] ?? null,
+    })
+    re.lastIndex = end + 1
+  }
+  return out
+}
+
+// Запись причины в журнал (console.error/warn/log, payload.logger.*).
+const HAS_LOG = /console\.(error|warn|log)\s*\(|logger\.(error|warn|info|log)\s*\(/
+
+// Пометка штатного отказа: логировать нечего и незачем.
+const EXPECTED_MARK = /ожидаемо/
+
+describe('ошибка не теряется по дороге (ADR-0011)', () => {
+  it('пойманная ошибка либо используется, либо записана в журнал — либо отказ помечен «ожидаемо»', () => {
+    const offenders: string[] = []
+    for (const { rel, code } of routes()) {
+      for (const { body, raw, name } of catchBodies(code)) {
+        if (name) {
+          // Ошибка ПОИМЕНОВАНА: имя обязано встретиться в теле catch'а.
+          if (!new RegExp(`\\b${name}\\b`).test(body)) offenders.push(rel)
+          continue
+        }
+        // Ошибка НЕ ПОИМЕНОВАНА: тело обязано писать в журнал — либо быть
+        // пустым (разбор битого тела запроса: причина — неверный ввод, а не
+        // сбой сервера), либо помеченным как штатный отказ.
+        if (HAS_LOG.test(body)) continue
+        if (EXPECTED_MARK.test(raw)) continue
+        if (body.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, '').trim() === '') continue
+        offenders.push(rel)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+})
+
 // Комментарии вырезаются ДО проверки: иначе гейт цепляет исторические упоминания
 // (`.catch(() => {})` в тексте комментария — это описание дефекта, а не сам дефект).
 // Ложное срабатывание хуже отсутствия гейта (правило репозитория), поэтому строка
