@@ -52,11 +52,18 @@ export const POST = async (req: Request): Promise<Response> => {
     if (!owned.docs.length) return NextResponse.json({ ok: false }, { status: 403 })
 
     // Опц. контекст-сессия: принимаем, только если она из этой же группы.
+    // disableErrors: «нет такой сессии» — null (вопрос уходит без контекста), а сбой
+    // базы — исключение: раньше `.catch(() => null)` тихо создавал вопрос БЕЗ
+    // контекста сессии, и по журналу это не было видно.
     let sessionRel: number | undefined
     if (typeof sessionId === 'number') {
-      const s = await payload
-        .findByID({ collection: 'training-sessions', id: sessionId, depth: 0, overrideAccess: true })
-        .catch(() => null)
+      const s = await payload.findByID({
+        collection: 'training-sessions',
+        id: sessionId,
+        depth: 0,
+        overrideAccess: true,
+        disableErrors: true,
+      })
       if (s && relId(s.group) === groupId) sessionRel = sessionId
     }
 

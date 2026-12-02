@@ -36,9 +36,15 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
     }
     if (!body) return NextResponse.json({ ok: false }, { status: 400 })
 
-    const question = await payload
-      .findByID({ collection: 'questions', id: questionId, depth: 0, overrideAccess: true })
-      .catch(() => null)
+    // disableErrors: «нет такого вопроса» — null (штатный 404), а сбой базы —
+    // исключение (500 + причина в журнале).
+    const question = await payload.findByID({
+      collection: 'questions',
+      id: questionId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
     if (!question || relId(question.parent) !== user.id) {
       return NextResponse.json({ ok: false }, { status: 404 })
     }

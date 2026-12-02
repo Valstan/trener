@@ -49,11 +49,15 @@ export const POST = async (req: Request): Promise<Response> => {
       userId = result.userId
     }
 
+    // disableErrors: «нет такого пользователя» — это null (штатный 401), а сбой базы —
+    // исключение. Без disableErrors проверка `if (!user)` была мёртвой веткой:
+    // «нет пользователя» прилетало исключением и уходило в 500.
     const user = await payload.findByID({
       collection: 'users',
       id: userId,
       depth: 0,
       overrideAccess: true,
+      disableErrors: true,
     })
     if (!user) return NextResponse.json({ ok: false }, { status: 401 })
 

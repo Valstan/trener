@@ -61,9 +61,19 @@ export const POST = async (req: Request): Promise<Response> => {
     if (documentId == null) return NextResponse.json({ ok: false, reason: 'no-document' }, { status: 409 })
 
     const branchId = relId(user.branch)
+    // disableErrors: «нет такого филиала» — null (журнальная запись без филиала), а
+    // сбой базы — исключение: раньше `.catch(() => null)` тихо писал в НЕИЗМЕНЯЕМЫЙ
+    // журнал отзыва согласия запись без реквизитов оператора, и по журналу это было
+    // не видно (а снимок реквизитов — часть юридического факта).
     const branch =
       branchId != null
-        ? await payload.findByID({ collection: 'branches', id: branchId, depth: 0, overrideAccess: true }).catch(() => null)
+        ? await payload.findByID({
+            collection: 'branches',
+            id: branchId,
+            depth: 0,
+            overrideAccess: true,
+            disableErrors: true,
+          })
         : null
 
     const meta = clientMeta(req)
@@ -103,7 +113,13 @@ export const POST = async (req: Request): Promise<Response> => {
         overrideAccess: true,
       })
       .then((res) => (Array.isArray(res.docs) ? res.docs.length : 0))
-      .catch(() => 0)
+      // Отказ не роняет уже сделанный отзыв (журнал и consents записаны), но он
+      // НЕ МОЛЧИТ: иначе в журнале стояло бы «удалено 0», а подписки остались бы
+      // живыми — и по журналу это было не отличить от «подписок не было».
+      .catch((err) => {
+        payload.logger.error({ err, userId: user.id }, '[consent-withdraw] push-подписки не удалены')
+        return 0
+      })
 
     // Школа должна узнать об отзыве сразу (best-effort).
     //

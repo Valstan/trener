@@ -30,9 +30,15 @@ const ParentThreadPage = async ({ params }: { params: Promise<{ id: string }> })
   const questionId = Number(id)
   if (!Number.isInteger(questionId)) notFound()
 
-  const question = await payload
-    .findByID({ collection: 'questions', id: questionId, depth: 0, overrideAccess: true })
-    .catch(() => null)
+  // disableErrors: «нет такого вопроса» — null (страница 404), а сбой базы —
+  // исключение: раньше `.catch(() => null)` делал оба случая одинаковыми.
+  const question = await payload.findByID({
+    collection: 'questions',
+    id: questionId,
+    depth: 0,
+    overrideAccess: true,
+    disableErrors: true,
+  })
   if (!question || relId(question.parent) !== user.id) notFound()
 
   const [group, replies] = await Promise.all([

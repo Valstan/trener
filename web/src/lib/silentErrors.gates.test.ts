@@ -240,3 +240,70 @@ describe('ошибка не глотается молча (ADR-0011)', () => {
     expect(cron).toMatch(/\[cron\/rsvp\]/)
   })
 })
+
+// ─── Гейт «сбой базы не выглядит как «не найдено»» ─────────────────────────────
+//
+// Класс дефекта (промт КАРМАНА #765): `findByID(...).catch(() => null)` — чтение
+// записи, у которого СБОЙ БАЗЫ неотличим от «ЗАПИСИ НЕТ». Маршрут отвечал
+// 404/403/409 («нет такой заявки», «не ваш ребёнок», «филиал не готов»), и по
+// журналу одно от другого было не отличить: упавшая база выглядела как отказ по
+// делу. Прежний гейт (выше) ловил только try/catch — форму с промисом он не видел.
+//
+// КАНОН чтения записи в маршруте: `disableErrors: true` — «нет такой записи» это
+// null (штатный ответ маршрута), а сбой базы — исключение: оно уходит в catch
+// маршрута, где причина пишется в журнал, а клиент получает 500.
+//
+// Область гейта — МАРШРУТЫ (app/**/route.ts): они отвечают статусом, и «нет
+// записи» там — бизнес-ответ. Страницы (app/**/page.tsx) отвечают 404-страницей
+// и на обогащающих чтениях деградируют тихо (группа/родитель для подписей) —
+// это отдельное правило, оно не входит сюда.
+
+/** Аргументы вызова findByID в коде + имя переменной, куда результат положен. */
+const readCalls = (code: string): { args: string; varName: string | null; end: number }[] => {
+  const out: { args: string; varName: string | null; end: number }[] = []
+  const re = /findByID\(\{([\s\S]{0,600}?)\}\)/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code)) !== null) {
+    const before = code.slice(Math.max(0, match.index - 140), match.index)
+    const name = /const\s+(\w+)\s*=\s*(?:await\s+)?[\w.]*$/.exec(before)
+    out.push({ args: match[1], varName: name ? name[1] : null, end: match.index + match[0].length })
+  }
+  return out
+}
+
+describe('сбой базы не выглядит как «не найдено» (промт КАРМАНА #765)', () => {
+  it('чтение записи в маршруте не глотает сбой базы молча', () => {
+    const offenders: string[] = []
+    for (const { rel, code } of routes()) {
+      const stripped = stripComments(code)
+      for (const call of readCalls(stripped)) {
+        // 1. К цепочке чтения не прицеплен обработчик: `.catch(() => null)` после
+        //    findByID делает сбой базы неотличимым от «записи нет».
+        const after = stripped.slice(call.end, call.end + 40)
+        if (/^\s*\.catch\s*\(/.test(after)) offenders.push(rel)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('чтение, результат которого проверяют на null, идёт с disableErrors: true', () => {
+    // Без disableErrors «нет записи» прилетает исключением, а проверка
+    // `if (!doc)` — мёртвая ветка: и сбой базы, и «нет записи» уезжают в 500.
+    const offenders: string[] = []
+    for (const { rel, code } of routes()) {
+      const stripped = stripComments(code)
+      for (const call of readCalls(stripped)) {
+        if (/disableErrors:\s*true/.test(call.args)) continue
+        if (!call.varName) continue
+        const v = call.varName
+        // Результат проверяют на отсутствие: `!doc`, `doc ? … : …`, `doc === null`,
+        // `doc?.field` — во всех этих формах код ждёт null.
+        const nullChecked = new RegExp(
+          `(?:!\\s*${v}\\b|\\b${v}\\s*\\?|\\b${v}\\s*===?\\s*null|\\b${v}\\s*!==?\\s*null)`,
+        ).test(stripped.slice(call.end))
+        if (nullChecked) offenders.push(rel)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+})

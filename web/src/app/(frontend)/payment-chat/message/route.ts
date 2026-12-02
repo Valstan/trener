@@ -7,49 +7,67 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { parentBranchIds } from '@/lib/paymentBranch'
 
 export const POST = async (req: Request): Promise<Response> => {
-  const payload = await getPayload({ config })
-  const { user } = await payload.auth({ headers: req.headers })
-  if (!user) return NextResponse.json({ ok: false }, { status: 401 })
-  const raw = (await req.json().catch(() => null)) as { threadId?: unknown; branchId?: unknown; body?: unknown } | null
-  const body = typeof raw?.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
-  if (!body) return NextResponse.json({ ok: false }, { status: 400 })
+  try {
+    const payload = await getPayload({ config })
+    const { user } = await payload.auth({ headers: req.headers })
+    if (!user) return NextResponse.json({ ok: false }, { status: 401 })
+    const raw = (await req.json().catch(() => null)) as { threadId?: unknown; branchId?: unknown; body?: unknown } | null
+    const body = typeof raw?.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
+    if (!body) return NextResponse.json({ ok: false }, { status: 400 })
 
-  let threadId = Number(raw?.threadId)
-  let thread = Number.isInteger(threadId)
-    ? await payload.findByID({ collection: 'payment-threads', id: threadId, depth: 0, user, overrideAccess: false }).catch(() => null)
-    : null
+    let threadId = Number(raw?.threadId)
+    // disableErrors: «нет такой нити» ИЛИ «не твоя» — это null (штатный отказ), а
+    // сбой базы — исключение: раньше `.catch(() => null)` делал все три случая
+    // одинаковыми, и по журналу было не отличить отказ по делу от упавшей базы.
+    let thread = Number.isInteger(threadId)
+      ? await payload.findByID({
+          collection: 'payment-threads',
+          id: threadId,
+          depth: 0,
+          user,
+          overrideAccess: false,
+          disableErrors: true,
+        })
+      : null
 
-  if (isParent(user) && !thread) {
-    const branchId = Number(raw?.branchId)
-    if (!Number.isInteger(branchId)) return NextResponse.json({ ok: false }, { status: 400 })
-    // Филиалы родителя — тот же резолв, что у страницы parent/payment-chat
-    // (lib/paymentBranch.ts): филиал группы ребёнка ?? собственный филиал ребёнка.
-    // Раньше здесь брался только филиал группы, и ребёнок без группы получал 403
-    // при отправке из формы, которую страница ему показала (бэклог п.16).
-    const branchIds = await parentBranchIds(payload, user.id)
-    if (!branchIds.includes(branchId)) return NextResponse.json({ ok: false }, { status: 403 })
-    const existing = await payload.find({ collection: 'payment-threads', where: { and: [{ parent: { equals: user.id } }, { branch: { equals: branchId } }] }, depth: 0, limit: 1, overrideAccess: true })
-    // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
-    try {
-      thread = existing.docs[0] ?? await payload.create({ collection: 'payment-threads', data: { parent: user.id, branch: branchId, lastMessageAt: new Date().toISOString() }, user, overrideAccess: true })
-    } catch (err) {
-      // Публичная ошибка Payload (лимит демо D-029) — отдаём её текст и статус форме.
-      const known = apiErrorResponse(err)
-      if (known) return known
-      throw err
+    if (isParent(user) && !thread) {
+      const branchId = Number(raw?.branchId)
+      if (!Number.isInteger(branchId)) return NextResponse.json({ ok: false }, { status: 400 })
+      // Филиалы родителя — тот же резолв, что у страницы parent/payment-chat
+      // (lib/paymentBranch.ts): филиал группы ребёнка ?? собственный филиал ребёнка.
+      // Раньше здесь брался только филиал группы, и ребёнок без группы получал 403
+      // при отправке из формы, которую страница ему показала (бэклог п.16).
+      const branchIds = await parentBranchIds(payload, user.id)
+      if (!branchIds.includes(branchId)) return NextResponse.json({ ok: false }, { status: 403 })
+      const existing = await payload.find({ collection: 'payment-threads', where: { and: [{ parent: { equals: user.id } }, { branch: { equals: branchId } }] }, depth: 0, limit: 1, overrideAccess: true })
+      // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
+      try {
+        thread = existing.docs[0] ?? await payload.create({ collection: 'payment-threads', data: { parent: user.id, branch: branchId, lastMessageAt: new Date().toISOString() }, user, overrideAccess: true })
+      } catch (err) {
+        // Публичная ошибка Payload (лимит демо D-029) — отдаём её текст и статус форме.
+        const known = apiErrorResponse(err)
+        if (known) return known
+        throw err
+      }
+      threadId = thread.id
     }
-    threadId = thread.id
-  }
 
-  // Бухгалтерия = владелец ИЛИ админ филиала (нить его филиала — гейт держит
-  // scoped read выше: findByID под ролью не отдаст чужую нить).
-  const isStaff = isOwner(user) || adminBranchId(user) != null
-  if (!thread || !(isParent(user) || isStaff)) return NextResponse.json({ ok: false }, { status: 403 })
-  const now = new Date().toISOString()
-  // authorName: имя, а не email — email сотрудника попадал в НЕИЗМЕНЯЕМОЕ
-  // сообщение, видимое родителю, у любого сотрудника без имени.
-  const authorName = user.name?.trim() || (isStaff ? 'Бухгалтерия школы' : 'Родитель')
-  await payload.create({ collection: 'payment-messages', data: { thread: threadId, author: user.id, authorName, authorRole: isStaff ? 'staff' : 'parent', body }, user, overrideAccess: true })
-  await payload.update({ collection: 'payment-threads', id: threadId, data: { lastMessageAt: now }, overrideAccess: true })
-  return NextResponse.json({ ok: true, threadId })
+    // Бухгалтерия = владелец ИЛИ админ филиала (нить его филиала — гейт держит
+    // scoped read выше: findByID под ролью не отдаст чужую нить).
+    const isStaff = isOwner(user) || adminBranchId(user) != null
+    if (!thread || !(isParent(user) || isStaff)) return NextResponse.json({ ok: false }, { status: 403 })
+    const now = new Date().toISOString()
+    // authorName: имя, а не email — email сотрудника попадал в НЕИЗМЕНЯЕМОЕ
+    // сообщение, видимое родителю, у любого сотрудника без имени.
+    const authorName = user.name?.trim() || (isStaff ? 'Бухгалтерия школы' : 'Родитель')
+    await payload.create({ collection: 'payment-messages', data: { thread: threadId, author: user.id, authorName, authorRole: isStaff ? 'staff' : 'parent', body }, user, overrideAccess: true })
+    await payload.update({ collection: 'payment-threads', id: threadId, data: { lastMessageAt: now }, overrideAccess: true })
+    return NextResponse.json({ ok: true, threadId })
+  } catch (err) {
+    // Причина не теряется: маршрут раньше вовсе не ловил ошибки — сбой базы
+    // уходил в 500 Next.js без записи в журнал, и по журналу было не понять,
+    // что именно сломалось.
+    console.error('[payment-chat/message POST]', err)
+    return NextResponse.json({ ok: false }, { status: 500 })
+  }
 }

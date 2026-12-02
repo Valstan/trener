@@ -40,10 +40,19 @@ export const POST = async (req: Request): Promise<Response> => {
     }
 
     // Жёсткий гейт D-016 + документ, под которым подписываемся.
+    // disableErrors: «нет такого филиала» — null (штатный 409 «филиал не готов»), а
+    // сбой базы — исключение (500 + причина в журнале). Раньше `.catch(() => null)`
+    // делал оба случая одинаковыми: родителю отвечали «филиал не готов» при упавшей базе.
     const branchId = relId(user.branch)
     const branch =
       branchId != null
-        ? await payload.findByID({ collection: 'branches', id: branchId, depth: 0, overrideAccess: true }).catch(() => null)
+        ? await payload.findByID({
+            collection: 'branches',
+            id: branchId,
+            depth: 0,
+            overrideAccess: true,
+            disableErrors: true,
+          })
         : null
     if (!branch || !branchCanAcceptConsents(branch)) {
       return NextResponse.json({ ok: false, reason: 'branch-not-ready' }, { status: 409 })

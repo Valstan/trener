@@ -36,9 +36,16 @@ export const GET = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 
-    const session = await payload
-      .findByID({ collection: 'training-sessions', id: sessionId, depth: 0, overrideAccess: true })
-      .catch(() => null)
+    // disableErrors: «нет такой тренировки» — null (штатный 404), а сбой базы —
+    // исключение (500 + причина в журнале). Раньше `.catch(() => null)` делал
+    // оба случая одинаковыми: тренер при сбое видел «тренировки нет».
+    const session = await payload.findByID({
+      collection: 'training-sessions',
+      id: sessionId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
     if (!session) return NextResponse.json({ ok: false }, { status: 404 })
     // Гейт владения — тот же, что на странице. Отказ не различает «нет такой
     // тренировки» и «не твоя» (анти-enumeration).

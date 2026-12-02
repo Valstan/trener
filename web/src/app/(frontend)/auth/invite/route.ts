@@ -36,9 +36,17 @@ export const POST = async (req: Request): Promise<Response> => {
     }
 
     // Доступ к ребёнку под ролью вызывающего: тренеру отдаст только его группу.
-    const player = await payload
-      .findByID({ collection: 'players', id: playerId, depth: 0, user, overrideAccess: false })
-      .catch(() => null)
+    // disableErrors: «нет такого ребёнка» ИЛИ «не твой» — это null (штатный 403),
+    // а сбой базы — исключение (500 + причина в журнале). Раньше `.catch(() => null)`
+    // делал все три случая одинаковыми.
+    const player = await payload.findByID({
+      collection: 'players',
+      id: playerId,
+      depth: 0,
+      user,
+      overrideAccess: false,
+      disableErrors: true,
+    })
     if (!player) return NextResponse.json({ ok: false }, { status: 403 })
 
     // Жёсткий гейт D-016: филиал без полных реквизитов и подписанного договора
@@ -48,7 +56,13 @@ export const POST = async (req: Request): Promise<Response> => {
     const { branchId } = await resolvePlayerBranch(payload, player)
     const branch =
       branchId != null
-        ? await payload.findByID({ collection: 'branches', id: branchId, depth: 0, overrideAccess: true }).catch(() => null)
+        ? await payload.findByID({
+            collection: 'branches',
+            id: branchId,
+            depth: 0,
+            overrideAccess: true,
+            disableErrors: true,
+          })
         : null
     if (!branch || !branchCanAcceptConsents(branch)) {
       return NextResponse.json(

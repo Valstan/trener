@@ -39,9 +39,16 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 403 })
     }
 
-    const branch = await payload
-      .findByID({ collection: 'branches', id: branchId, depth: 0, overrideAccess: true })
-      .catch(() => null)
+    // disableErrors: «нет такого филиала» — null (штатный 404), а сбой базы —
+    // исключение (500 + причина в журнале). Раньше `.catch(() => null)` делал
+    // оба случая одинаковыми: владелец при сбое видел «филиал не найден».
+    const branch = await payload.findByID({
+      collection: 'branches',
+      id: branchId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
     if (!branch) return NextResponse.json({ ok: false }, { status: 404 })
     if (branch.processorAgreementSignedAt) {
       return NextResponse.json({ error: 'Договор уже подписан' }, { status: 409 })
