@@ -2,6 +2,7 @@ import type { Payload } from 'payload'
 
 import type { Player, TrainingSession, User } from '@/payload-types'
 import { staffScope } from '@/access/roles'
+import { groupChildren } from '@/lib/groupChildren'
 import { relId } from '@/lib/relId'
 import { summarizeRsvp, type RsvpSummary } from '@/lib/rsvp'
 
@@ -106,16 +107,8 @@ const tallyRsvp = async (payload: Payload, sessions: TrainingSession[]): Promise
   const groupIds = [...new Set(sessions.map((s) => relId(s.group)).filter((v): v is number => v != null))]
   const sessionIds = sessions.map((s) => s.id)
 
-  const [players, rsvps] = await Promise.all([
-    groupIds.length
-      ? payload.find({
-          collection: 'players',
-          where: { group: { in: groupIds } },
-          depth: 0,
-          pagination: false,
-          overrideAccess: true,
-        })
-      : Promise.resolve({ docs: [] as { id: number; group?: unknown; parent?: unknown }[] }),
+  const [children, rsvps] = await Promise.all([
+    groupChildren(payload, groupIds),
     sessionIds.length
       ? payload.find({
           collection: 'rsvps',
@@ -129,11 +122,10 @@ const tallyRsvp = async (payload: Payload, sessions: TrainingSession[]): Promise
 
   const totalByGroup = new Map<number, number>()
   const orphanByGroup = new Map<number, number>()
-  for (const p of players.docs) {
-    const g = relId(p.group)
-    if (g == null) continue
-    totalByGroup.set(g, (totalByGroup.get(g) ?? 0) + 1)
-    if (relId(p.parent) == null) orphanByGroup.set(g, (orphanByGroup.get(g) ?? 0) + 1)
+  for (const c of children) {
+    if (c.groupId == null) continue
+    totalByGroup.set(c.groupId, (totalByGroup.get(c.groupId) ?? 0) + 1)
+    if (c.parentId == null) orphanByGroup.set(c.groupId, (orphanByGroup.get(c.groupId) ?? 0) + 1)
   }
 
   const responsesBySession = new Map<number, ('going' | 'not_going')[]>()

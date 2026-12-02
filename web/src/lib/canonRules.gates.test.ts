@@ -28,6 +28,9 @@ const FORMAT_DATE_HOME = 'lib/formatDate.ts'
 const SITE_URL_HOME = 'lib/site.ts'
 const OWNERS_HOME = 'lib/push/owners.ts'
 const PLAYER_BRANCH_HOME = 'lib/playerBranch.ts'
+const VALUES_HOME = 'lib/values.ts'
+const CONSENT_HOME = 'lib/consent.ts'
+const GROUP_CHILDREN_HOME = 'lib/groupChildren.ts'
 
 const walk = (dir: string): string[] => {
   const out: string[] = []
@@ -147,6 +150,28 @@ const hasInlinePlayerBranch = (code: string): boolean => {
   const loadsGroupById = /findByID\(\s*\{[^}]*collection:\s*'groups'/.test(code)
   const branchFallback = /relId\([^)]*\??\.branch[^)]*\)\s*\?\?/.test(code)
   return loadsGroupById && branchFallback
+}
+
+/**
+ * Есть ли в коде СВОЙ find по коллекции players с фильтром только по группе.
+ *
+ * Ловится по форме: `collection: 'players'` внутри вызова `.find(` и рядом
+ * условие `where: { group: … }` БЕЗ других условий.
+ *   • составные условия (по имени+группе в сиде, по родителю+группе в вопросе) —
+ *     ДРУГИЕ правила, гейт их не трогает;
+ *   • удаление по группе (демо-витрина) — тоже другое правило, поэтому здесь
+ *     важно, чтобы чтение шло именно через `.find(`.
+ */
+const hasOwnGroupChildrenQuery = (code: string): boolean => {
+  const re = /collection:\s*'players'/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code)) !== null) {
+    const before = code.slice(Math.max(0, match.index - 80), match.index)
+    if (!/\.find\(\s*\{/.test(before)) continue
+    const after = code.slice(match.index, match.index + 260)
+    if (/where:\s*\{\s*group\s*:/.test(after)) return true
+  }
+  return false
 }
 
 describe('канон правил — в одном месте (ADR-0011)', () => {
@@ -348,6 +373,50 @@ describe('канон правил — в одном месте (ADR-0011)', () =
     const offenders = prodSources()
       .filter(({ rel }) => rel !== PLAYER_BRANCH_HOME)
       .filter(({ code }) => hasInlinePlayerBranch(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  // ─── Три канона промта КАРМАНА #562 ─────────────────────────────────────────
+  //
+  // Каждый из трёх правил был написан в несколько мест, и копии разошлись по
+  // форме. Копии возвращаются тихо, поэтому на каждое — машинный гейт.
+
+  it('правило «изменилось ли значение/дата» определено ровно в одном месте — lib/values.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== VALUES_HOME)
+      .filter(({ code }) => /const\s+(dateChanged|valueChanged)\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии правила «изменилась ли дата» нет (сравнение getTime() через !==)', () => {
+    // Копия правила — сравнение двух getTime() в коде (как было в fanOutMatchChange).
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== VALUES_HOME)
+      .filter(({ code }) => /getTime\(\)\s*!==/.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('подсчёт активных согласий определён ровно в одном месте — lib/consent.ts', () => {
+    // Фильтр «consentGiven: true» — это и есть правило «активное согласие».
+    // Копия разошлась бы по форме (у экрана аккаунта фильтра не было вовсе).
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== CONSENT_HOME)
+      .filter(({ code }) => /consentGiven\s*:\s*\{\s*equals:\s*true\s*\}/.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('дети групп читаются каноном — lib/groupChildren.ts', () => {
+    // Свой find по коллекции players с фильтром ТОЛЬКО по группе — это копия
+    // правила «прочитать детей групп». Составные фильтры (по имени+группе в сиде,
+    // по родителю+группе в вопросе) и удаления по группе — ДРУГИЕ правила, их
+    // гейт не ловит.
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== GROUP_CHILDREN_HOME)
+      .filter(({ code }) => hasOwnGroupChildrenQuery(stripComments(code)))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })

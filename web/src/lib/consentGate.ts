@@ -6,6 +6,7 @@ import { Forbidden } from 'payload'
 
 import type { User } from '@/payload-types'
 import { isParent } from '@/access/roles'
+import { countActiveConsents } from '@/lib/consent'
 import { relId } from '@/lib/relId'
 
 // Гейт согласия 152-ФЗ (#115/D-016 пререквизит): родитель с привязанными детьми и
@@ -31,16 +32,12 @@ export const parentNeedsConsent = async (payload: Payload, user: User): Promise<
     overrideAccess: true,
   })
   if (players.totalDocs === 0) return false
-  const consents = await payload.count({
-    collection: 'consents',
-    where: { and: [{ parent: { equals: user.id } }, { consentGiven: { equals: true } }] },
-    overrideAccess: true,
-  })
+  const consentsCount = await countActiveConsents(payload, user.id)
   return needsConsent({
     parent: true,
     branchId,
     playersCount: players.totalDocs,
-    consentsCount: consents.totalDocs,
+    consentsCount,
   })
 }
 

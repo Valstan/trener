@@ -5,6 +5,7 @@ import { createInviteToken } from '@/lib/auth/invite'
 import { branchCanAcceptConsents } from '@/lib/legal'
 import { sendPlayerJoinEmail } from '@/lib/email/magicLinkEmail'
 import { looksLikeEmail } from '@/lib/emailAddress'
+import { groupChildren } from '@/lib/groupChildren'
 import { relId } from '@/lib/relId'
 import { serverBase } from '@/lib/serverBase'
 
@@ -77,18 +78,10 @@ const loadExisting = async (
 ): Promise<Map<string, { id: number; hasParent: boolean }>> => {
   const map = new Map<string, { id: number; hasParent: boolean }>()
   if (!groupIds.length) return map
-  const res = await payload.find({
-    collection: 'players',
-    where: { group: { in: groupIds } },
-    limit: 1000,
-    pagination: false,
-    depth: 0,
-    overrideAccess: true,
-  })
-  for (const p of res.docs) {
-    const gid = relId(p.group)
-    if (gid == null) continue
-    map.set(playerKey(p.name, gid), { id: p.id, hasParent: relId(p.parent) != null })
+  const children = await groupChildren(payload, groupIds, { limit: 1000 })
+  for (const c of children) {
+    if (c.groupId == null) continue
+    map.set(playerKey(c.name, c.groupId), { id: c.id, hasParent: c.parentId != null })
   }
   return map
 }

@@ -1,6 +1,7 @@
 import type { CollectionBeforeChangeHook } from 'payload'
 
 import type { TrainingSession } from '../payload-types'
+import { dateChanged, valueChanged } from '../lib/values'
 
 // Сигнал beforeChange → afterChange: «произошла значимая правка расписания» (волна).
 // Один проход хука = одна волна; фан-аут (afterChange) читает этот ключ из req.context.
@@ -11,15 +12,10 @@ export type ScheduleChangeWave = {
   changedAt: string
 }
 
-// Сравнение дат по МГНОВЕНИЮ: data может прийти как Date или ISO-строка иного формата
-// (без мс, с/без Z), а originalDoc — строка из БД. Прямое !== давало бы ложную «правку».
-const dateChanged = (a: unknown, b: unknown): boolean => {
-  const ta = a == null ? null : new Date(a as string | number | Date).getTime()
-  const tb = b == null ? null : new Date(b as string | number | Date).getTime()
-  return ta !== tb
-}
-
-const valueChanged = (a: unknown, b: unknown): boolean => (a ?? null) !== (b ?? null)
+// Сравнение дат и значений — по общему канону (lib/values.ts): даты сравниваются
+// ПО МОМЕНТУ (значение может прийти как Date или ISO-строка иного формата, а
+// originalDoc — строка из БД; прямое !== давало бы ложную «правку»), а «поля не
+// прислали» (undefined) изменением не считается.
 
 // Diff-трекер тренировки (beforeChange). Заполняет служебные поля changedFields/
 // changedAt/prev* и поднимает «волну» в req.context, ТОЛЬКО когда реально изменилось
@@ -38,10 +34,10 @@ export const trackSessionChange: CollectionBeforeChangeHook<TrainingSession> = (
   if (operation !== 'update' || !originalDoc) return data
 
   const changed: string[] = []
-  if (data.startDate !== undefined && dateChanged(data.startDate, originalDoc.startDate)) changed.push('startDate')
-  if (data.endDate !== undefined && dateChanged(data.endDate, originalDoc.endDate)) changed.push('endDate')
-  if (data.location !== undefined && valueChanged(data.location, originalDoc.location)) changed.push('location')
-  if (data.status !== undefined && valueChanged(data.status, originalDoc.status)) changed.push('status')
+  if (dateChanged(data.startDate, originalDoc.startDate)) changed.push('startDate')
+  if (dateChanged(data.endDate, originalDoc.endDate)) changed.push('endDate')
+  if (valueChanged(data.location, originalDoc.location)) changed.push('location')
+  if (valueChanged(data.status, originalDoc.status)) changed.push('status')
 
   if (changed.length === 0) return data // незначимая правка — волну не поднимаем
 

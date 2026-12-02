@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import { groupCoachIds } from './coaches'
+import { groupChildren } from './groupChildren'
 import { relId } from './relId'
 
 // Кому уходит пуш о новом сообщении чата — по СКОУПУ и КОМНАТЕ темы.
@@ -29,20 +30,12 @@ export const chatRecipients = async (
   if (room === 'children') {
     const groupId = relId(topic.group)
     if (groupId == null) return []
-    const [group, players] = await Promise.all([
+    const [group, children] = await Promise.all([
       payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true }).catch(() => null),
-      payload.find({
-        collection: 'players',
-        where: { group: { equals: groupId } },
-        depth: 0,
-        limit: 1000,
-        pagination: false,
-        overrideAccess: true,
-      }),
+      groupChildren(payload, [groupId], { limit: 1000 }),
     ])
-    for (const p of players.docs) {
-      const accountId = relId((p as { account?: unknown }).account)
-      if (accountId != null) recipients.add(Number(accountId))
+    for (const c of children) {
+      if (c.accountId != null) recipients.add(c.accountId)
     }
     for (const coachId of groupCoachIds(group)) {
       recipients.add(coachId)
@@ -93,7 +86,7 @@ export const chatRecipients = async (
   }
 
   if (groupIds.length) {
-    const [groups, players] = await Promise.all([
+    const [groups, children] = await Promise.all([
       payload.find({
         collection: 'groups',
         where: { id: { in: groupIds } },
@@ -102,23 +95,15 @@ export const chatRecipients = async (
         pagination: false,
         overrideAccess: true,
       }),
-      payload.find({
-        collection: 'players',
-        where: { group: { in: groupIds } },
-        depth: 0,
-        limit: 5000,
-        pagination: false,
-        overrideAccess: true,
-      }),
+      groupChildren(payload, groupIds, { limit: 5000 }),
     ])
     for (const g of groups.docs) {
       for (const coachId of groupCoachIds(g)) {
         recipients.add(coachId)
       }
     }
-    for (const p of players.docs) {
-      const id = relId((p as { parent?: unknown }).parent)
-      if (id != null) recipients.add(Number(id))
+    for (const c of children) {
+      if (c.parentId != null) recipients.add(c.parentId)
     }
   }
 

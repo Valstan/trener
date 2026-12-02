@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isCoach, isOwner } from '@/access/roles'
+import { groupChildren } from '@/lib/groupChildren'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
 
@@ -55,15 +56,8 @@ export const POST = async (req: Request): Promise<Response> => {
     const rawScorers = Array.isArray(parsed.scorers) ? (parsed.scorers as ScorerIn[]) : []
     let scorers: { player: number; goals: number }[] = []
     if (rawScorers.length) {
-      const groupPlayers = await payload.find({
-        collection: 'players',
-        where: { group: { equals: groupId } },
-        limit: 1000,
-        depth: 0,
-        pagination: false,
-        overrideAccess: true,
-      })
-      const validPlayerIds = new Set(groupPlayers.docs.map((p) => p.id))
+      const children = await groupChildren(payload, [groupId], { limit: 1000 })
+      const validPlayerIds = new Set(children.map((c) => c.id))
       scorers = rawScorers
         .map((s) => ({ player: Number(s.playerId), goals: Number(s.goals) }))
         .filter(

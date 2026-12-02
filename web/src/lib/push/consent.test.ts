@@ -1,7 +1,8 @@
 import type { Payload } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
-import { countActiveConsents, pushAllowedByConsent } from './consent'
+import { countActiveConsents } from '../consent'
+import { pushAllowedByConsent } from './consent'
 
 // Аудит #057, вектор (f): пуш после отзыва согласия. `sendPushToUser` глушила только
 // демо-адресата, поэтому родитель, отозвавший согласие (или не давший его вовсе),

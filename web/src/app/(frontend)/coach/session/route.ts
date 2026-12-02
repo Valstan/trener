@@ -5,9 +5,9 @@ import { NextResponse } from 'next/server'
 import { isCoach, isOwner } from '@/access/roles'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
+import { groupChildren, parentIdsOfGroups } from '@/lib/groupChildren'
 import { buildSessionsCreatedMessage } from '@/lib/push/message'
 import { pushToUsers } from '@/lib/push/fanout'
-import { relId } from '@/lib/relId'
 import { MAX_OCCURRENCES } from '@/lib/repeatSchedule'
 import { parseSessionBatch, parseSessionCreate, parseSessionPatch, SESSION_RANGE_ERROR } from '@/lib/sessionInput'
 
@@ -75,17 +75,8 @@ export const POST = async (req: Request): Promise<Response> => {
     // Push-only, без Notification: ack-очередь остаётся у изменений (ров M2).
     // Best-effort — сбой рассылки не отменяет уже созданные занятия.
     try {
-      const players = await payload.find({
-        collection: 'players',
-        where: { group: { equals: input.groupId } },
-        depth: 0,
-        limit: 1000,
-        pagination: false,
-        overrideAccess: true,
-      })
-      const parents = [
-        ...new Set(players.docs.map((p) => relId(p.parent)).filter((v): v is number => v != null)),
-      ]
+      const children = await groupChildren(payload, [input.groupId], { limit: 1000 })
+      const parents = parentIdsOfGroups(children)
       const message = buildSessionsCreatedMessage(input.occurrences.length)
       await pushToUsers(payload, parents, message, {
         context: { groupId: input.groupId },

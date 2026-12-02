@@ -2,6 +2,7 @@ import type { CollectionBeforeChangeHook } from 'payload'
 
 import type { TrainingSession } from '../payload-types'
 import { SESSION_RANGE_ERROR, sessionRangeValid } from '../lib/sessionInput'
+import { dateChanged } from '../lib/values'
 
 // Инвариант «окончание тренировки позже начала» на ВСЕХ путях записи.
 //
@@ -49,14 +50,4 @@ export const guardSessionRange: CollectionBeforeChangeHook<TrainingSession> = ({
 
   if (!sessionRangeValid(start, end)) throw new Error(SESSION_RANGE_ERROR)
   return data
-}
-
-// Сравнение дат по МГНОВЕНИЮ: правка может прийти как Date или ISO-строка иного
-// формата, originalDoc — строка из БД. Прямое !== дало бы ложную «правку».
-// `undefined` в правке — поля не было: правки не было вовсе.
-const dateChanged = (next: unknown, prev: unknown): boolean => {
-  if (next === undefined) return false
-  const a = next == null ? null : new Date(next as string | number | Date).getTime()
-  const b = prev == null ? null : new Date(prev as string | number | Date).getTime()
-  return a !== b
 }

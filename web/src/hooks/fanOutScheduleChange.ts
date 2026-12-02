@@ -3,6 +3,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 import type { TrainingSession } from '../payload-types'
 import { buildPushMessage } from '../lib/push/message'
 import { pushToUser } from '../lib/push/fanout'
+import { groupChildren } from '../lib/groupChildren'
 import { relId } from '../lib/relId'
 import { SCHEDULE_WAVE_CONTEXT_KEY, type ScheduleChangeWave } from './trackSessionChange'
 
@@ -29,28 +30,20 @@ export const fanOutScheduleChange: CollectionAfterChangeHook<TrainingSession> = 
   if (groupId == null) return doc
 
   try {
-    // Все дети затронутой группы → их родители-адресаты. overrideAccess (G90).
-    const players = await payload.find({
-      collection: 'players',
-      where: { group: { equals: groupId } },
-      depth: 0,
-      limit: 1000,
-      pagination: false,
-      overrideAccess: true,
-    })
+    // Все дети затронутой группы → их родители-адресаты (канон — lib/groupChildren.ts).
+    const children = await groupChildren(payload, [groupId], { limit: 1000 })
 
     // H4: группируем детей по родителю (одно уведомление на семью).
     const byParent = new Map<number, number[]>()
     let orphan = 0
-    for (const p of players.docs) {
-      const parentId = relId((p as { parent?: unknown }).parent)
-      if (parentId == null) {
+    for (const c of children) {
+      if (c.parentId == null) {
         orphan++ // ребёнок ещё не привязан к родителю — некому слать (видно в coverage, PR7)
         continue
       }
-      const list = byParent.get(parentId) ?? []
-      list.push(p.id)
-      byParent.set(parentId, list)
+      const list = byParent.get(c.parentId) ?? []
+      list.push(c.id)
+      byParent.set(c.parentId, list)
     }
 
     // C2: непринятые уведомления ПРОШЛЫХ волн этой сессии → superseded. Делаем ДО

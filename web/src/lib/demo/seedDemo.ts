@@ -33,6 +33,7 @@ import type { Payload } from 'payload'
 
 import { DEMO_BRANCH_NAME, DEMO_EMAILS } from './constants'
 import { CONSENT_POLICY_VERSION } from '../consent'
+import { groupChildren } from '../groupChildren'
 
 const DEMO_CITY = 'Приозёрск'
 const DEMO_PHONE = '+7 999 000-00-00'
@@ -91,15 +92,9 @@ export const seedDemo = async (
     const groupIds = groupsRes.docs.map((g) => g.id)
 
     const playersRes = groupIds.length
-      ? await payload.find({
-          collection: 'players',
-          where: { group: { in: groupIds } },
-          limit: 1000,
-          pagination: false,
-          overrideAccess: true,
-        })
-      : { docs: [] }
-    const playerIds = playersRes.docs.map((p) => p.id)
+      ? await groupChildren(payload, groupIds, { limit: 1000 })
+      : []
+    const playerIds = playersRes.map((c) => c.id)
 
     const sessionsRes = groupIds.length
       ? await payload.find({

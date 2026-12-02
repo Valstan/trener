@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { buildRsvpReminderMessage } from '@/lib/push/message'
 import { pushToUser } from '@/lib/push/fanout'
+import { groupChildren, type GroupChild } from '@/lib/groupChildren'
 import { relId } from '@/lib/relId'
 import { REMINDER_WINDOW_MS, rsvpKey, selectReminderParents, sessionNeedsReminder, type PlayerSlot } from '@/lib/rsvp'
 import { timingSafeEqualStr } from '@/lib/timingSafeEqualStr'
@@ -59,31 +60,19 @@ const handle = async (req: Request): Promise<Response> => {
     const groupIds = [...new Set(docs.map((s) => relId(s.group)).filter((v): v is number => v != null))]
 
     // дети предстоящих групп → слоты (session × player × parent)
-    const players = groupIds.length
-      ? (
-          await payload.find({
-            collection: 'players',
-            where: { group: { in: groupIds } },
-            depth: 0,
-            pagination: false,
-            limit: 5000,
-            overrideAccess: true,
-          })
-        ).docs
-      : []
-    const playersByGroup = new Map<number, typeof players>()
-    for (const p of players) {
-      const g = relId(p.group)
-      if (g == null) continue
-      const list = playersByGroup.get(g) ?? []
-      list.push(p)
-      playersByGroup.set(g, list)
+    const children = await groupChildren(payload, groupIds, { limit: 5000 })
+    const playersByGroup = new Map<number, GroupChild[]>()
+    for (const c of children) {
+      if (c.groupId == null) continue
+      const list = playersByGroup.get(c.groupId) ?? []
+      list.push(c)
+      playersByGroup.set(c.groupId, list)
     }
     const slots: PlayerSlot[] = []
     for (const s of docs) {
       const g = relId(s.group)
-      for (const p of (g != null && playersByGroup.get(g)) || []) {
-        slots.push({ sessionId: s.id, playerId: p.id, parentId: relId(p.parent) })
+      for (const c of (g != null && playersByGroup.get(g)) || []) {
+        slots.push({ sessionId: s.id, playerId: c.id, parentId: c.parentId })
       }
     }
 

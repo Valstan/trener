@@ -3,7 +3,9 @@ import type { CollectionAfterChangeHook } from 'payload'
 import type { Match } from '../payload-types'
 import { buildMatchMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
+import { groupChildren, parentIdsOfGroups } from '../lib/groupChildren'
 import { relId } from '../lib/relId'
+import { dateChanged } from '../lib/values'
 
 // Фан-аут матча (afterChange). До 09.08 матчи не порождали НИ ОДНОГО уведомления:
 // «когда, во сколько, где» (видение §3.1) доходило до родителя, только если он сам
@@ -18,8 +20,8 @@ import { relId } from '../lib/relId'
 // Правка соперника/места пушем не тревожит (granularity-гард, как у расписания).
 const kindOf = (doc: Match, previous?: Match): 'new' | 'moved' | 'result' | null => {
   if (!previous) return 'new'
-  const dateChanged = new Date(doc.matchDate).getTime() !== new Date(previous.matchDate).getTime()
-  if (dateChanged) return 'moved'
+  const dateMoved = dateChanged(doc.matchDate, previous.matchDate)
+  if (dateMoved) return 'moved'
   const hadScore = previous.scoreOur != null && previous.scoreOpponent != null
   const hasScore = doc.scoreOur != null && doc.scoreOpponent != null
   if (!hadScore && hasScore) return 'result'
@@ -40,18 +42,9 @@ export const fanOutMatchChange: CollectionAfterChangeHook<Match> = async ({
   if (groupId == null) return doc
 
   try {
-    // Родители детей группы. overrideAccess — служебное чтение (G90).
-    const players = await payload.find({
-      collection: 'players',
-      where: { group: { equals: groupId } },
-      depth: 0,
-      limit: 1000,
-      pagination: false,
-      overrideAccess: true,
-    })
-    const parents = [
-      ...new Set(players.docs.map((p) => relId(p.parent)).filter((v): v is number => v != null)),
-    ]
+    // Родители детей группы (канон — lib/groupChildren.ts).
+    const children = await groupChildren(payload, [groupId], { limit: 1000 })
+    const parents = parentIdsOfGroups(children)
     if (!parents.length) {
       payload.logger.info(`[match] матч ${doc.id} группа ${groupId}: родителей нет — пуш некому`)
       return doc

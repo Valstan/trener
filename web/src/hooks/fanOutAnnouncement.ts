@@ -3,6 +3,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 import type { Announcement } from '../payload-types'
 import { buildAnnouncementMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
+import { groupChildren } from '../lib/groupChildren'
 import { relId } from '../lib/relId'
 
 // Фан-аут объявления (afterChange). В ОТЛИЧИЕ от фан-аута расписания (M2) НЕ создаёт
@@ -48,20 +49,12 @@ export const fanOutAnnouncement: CollectionAfterChangeHook<Announcement> = async
       if (!groupIds.length) return doc
     }
 
-    // Родители-адресаты = родители детей затронутых групп. overrideAccess (G90).
-    const players = await payload.find({
-      collection: 'players',
-      where: { group: { in: groupIds } },
-      depth: 0,
-      limit: 10000,
-      pagination: false,
-      overrideAccess: true,
-    })
+    // Родители-адресаты = родители детей затронутых групп (канон — lib/groupChildren.ts).
+    const children = await groupChildren(payload, groupIds, { limit: 10000 })
 
     const parentIds = new Set<number>()
-    for (const p of players.docs) {
-      const parentId = relId((p as { parent?: unknown }).parent)
-      if (parentId != null) parentIds.add(parentId)
+    for (const c of children) {
+      if (c.parentId != null) parentIds.add(c.parentId)
     }
 
     const message = buildAnnouncementMessage()
