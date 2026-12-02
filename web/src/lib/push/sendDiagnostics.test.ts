@@ -14,6 +14,11 @@ import { buildAnnouncementMessage } from './message'
 //   • мёртвый адрес оставался в Devices и обстреливался КАЖДЫМ пушем — бесконечный
 //     цикл отказа, невидимый по журналу.
 //
+// ВТОРАЯ ДЫРА в том же месте (закрыта этой же правкой): сама ошибка ОТПРАВКИ
+// (`web-push.sendNotification`) глоталась catch'ом и в журнал не попадала НИКОГДА.
+// Следом оставался только счётчик failureCount — по журналу было нельзя понять,
+// ЧТО именно сломалось (401 от VAPID, 400 «битая подписка», 429, таймаут сети).
+//
 // Тест проверяет ОБЕ стороны: ошибка теперь видна в журнале И внешнее поведение
 // (результат доставки) не изменилось — доставка best-effort, сбой диагностики не
 // роняет отправку.
@@ -82,6 +87,21 @@ describe('диагностика доставки: сбой виден в жур
     expect(logger.error.mock.calls[0][1]).toMatch(/\[push\]/)
   })
 
+  it('причина сбоя отправки видна в журнале (раньше глоталась молча)', async () => {
+    // Сбой отправки, запись счётчика прошла — в журнале РОВНО одна строка: сама
+    // причина. Раньше её не было вовсе: следом оставался только счётчик.
+    const boom = Object.assign(new Error('boom'), { statusCode: 500 })
+    sendNotification.mockRejectedValue(boom)
+    const { payload, logger } = mockPayload()
+
+    const result = await sendPushToUser(payload, 1, buildAnnouncementMessage())
+
+    expect(result).toBe('failed')
+    expect(logger.error).toHaveBeenCalledTimes(1)
+    expect(logger.error.mock.calls[0][0]).toMatchObject({ err: boom, statusCode: 500 })
+    expect(logger.error.mock.calls[0][1]).toMatch(/\[push\]/)
+  })
+
   it('мёртвая подписка (404): сбой удаления попадает в лог, результат прежний — failed', async () => {
     sendNotification.mockRejectedValue(Object.assign(new Error('gone'), { statusCode: 404 }))
     const { payload, logger, del } = mockPayload({ deleteFails: true })
@@ -90,6 +110,9 @@ describe('диагностика доставки: сбой виден в жур
 
     expect(result).toBe('failed')
     expect(del).toHaveBeenCalledTimes(1)
+    // Причина отправки — warn (штатная чистка мёртвой подписки), сбой удаления — error.
+    expect(logger.warn).toHaveBeenCalledTimes(1)
+    expect(logger.warn.mock.calls[0][0]).toMatchObject({ statusCode: 404 })
     expect(logger.error).toHaveBeenCalledTimes(1)
     expect(logger.error.mock.calls[0][1]).toMatch(/\[push\]/)
   })
@@ -102,8 +125,10 @@ describe('диагностика доставки: сбой виден в жур
 
     expect(result).toBe('failed')
     expect(update).toHaveBeenCalled()
-    expect(logger.error).toHaveBeenCalledTimes(1)
+    // Две строки: сначала причина отправки, затем сбой записи счётчика.
+    expect(logger.error).toHaveBeenCalledTimes(2)
     expect(logger.error.mock.calls[0][1]).toMatch(/\[push\]/)
+    expect(logger.error.mock.calls[1][1]).toMatch(/\[push\]/)
   })
 
   it('штатный случай: ошибок нет — в журнале пусто (новых записей не плодим)', async () => {
@@ -113,5 +138,6 @@ describe('диагностика доставки: сбой виден в жур
 
     expect(result).toBe('ok')
     expect(logger.error).not.toHaveBeenCalled()
+    expect(logger.warn).not.toHaveBeenCalled()
   })
 })
