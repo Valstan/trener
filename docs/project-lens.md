@@ -345,6 +345,7 @@ depth: 0), и читают его все потребители; откат пр
 | `docs/COMPLETED.md` | журнал закрытого: выполненные пункты, истории handoff, закрытые хвосты | при разборе «а это уже делали?» |
 | `docs/GOTCHAS.md` | индекс грабель: симптом → причина → обходной путь | при новой грабле или повторном симптоме |
 | `docs/<домен>.md` | проектные заметки, приёмочные разборы, профили машин | по теме задачи |
+| `docs/acceptance-backlog.md` | сценарии **живой** приёмки, ждущие стенда (номер · маркер · что было до правки) | когда правка меняет видимое поведение |
 | `mailbox/to-brain/*.md` | переносимые находки, отчёты, вопросы Мозгу | при поиске переносимого паттерна (3-фильтр pool #009) |
 | `.claude/commands/*.md` | скиллы-памятки (`/start`, `/close_session`, `/council`) | по команде |
 | `../brain_matrica/cross-project-ideas/` | память экосистемы (чужая — **только чтение по индексу**) | через `brain_find.py` по симптому, не весь реестр |
@@ -374,7 +375,7 @@ depth: 0), и читают его все потребители; откат пр
 |---|---|
 | Как устроена M2-модель данных | [`m2-core-design.md`](m2-core-design.md), [`m3-design.md`](m3-design.md), [`m5-design.md`](m5-design.md) |
 | Кто что видит | [`role-interface-matrix.md`](role-interface-matrix.md) |
-| Как проходит приёмка живьём | [`acceptance-e2e.md`](acceptance-e2e.md), [`backlog-e2e-2026-08-24.md`](backlog-e2e-2026-08-24.md) |
+| Как проходит приёмка живьём | [`acceptance-e2e.md`](acceptance-e2e.md), [`acceptance-backlog.md`](acceptance-backlog.md) (сценарии, ждущие стенда), [`backlog-e2e-2026-08-24.md`](backlog-e2e-2026-08-24.md) |
 | Как поднимать стенд | [`acceptance-e2e.md`](acceptance-e2e.md) §«Подготовка стенда», профиль машины в `docs/machines/` |
 | Инциденты и как их чинили | [`incident-playbook.md`](incident-playbook.md), `docs/SESSION_HANDOFF.md` |
 | Продакшн-рельсы | `deploy/`, `.github/workflows/`, `docs/cron.md`, `docs/backups.md` |
