@@ -2,16 +2,8 @@ import type { Access, CollectionConfig } from 'payload'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
-import {
-  adminOrStaffField,
-  coachGroupIds,
-  adminBranchId,
-  branchGroupIds,
-  isFullOwner,
-  isCoach,
-  isParent,
-  parentGroupIds,
-} from '../access/roles'
+import { collectionReadScope } from '../access/readScope'
+import { adminOrStaffField } from '../access/roles'
 import { cleanupSessionRelations } from '../hooks/cleanupSessionRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutScheduleChange } from '../hooks/fanOutScheduleChange'
@@ -26,29 +18,10 @@ import { trackSessionChange } from '../hooks/trackSessionChange'
 //
 // #015: тренер видит/правит только сессии своих групп; родитель — только расписание
 // групп своих детей.
-const readSessions: Access = async ({ req }) => {
-  const { user } = req
-  if (!user) return false
-  if (isFullOwner(user)) return true
-  // Админ филиала — контент групп своего филиала (M5).
-  const branch = adminBranchId(user)
-  if (branch != null) {
-    const ids = await branchGroupIds(req, branch)
-    if (!ids.length) return false
-    return { group: { in: ids } }
-  }
-  if (isCoach(user)) {
-    const ids = await coachGroupIds(req, user.id)
-    if (!ids.length) return false
-    return { group: { in: ids } }
-  }
-  if (isParent(user)) {
-    const ids = await parentGroupIds(req, user.id)
-    if (!ids.length) return false
-    return { group: { in: ids } }
-  }
-  return false
-}
+// Скоуп чтения — канон (access/readScope.ts): персонал — по своим группам,
+// родитель — группы СВОИХ детей (у тренировки нет поля parent).
+const readSessions: Access = async ({ req }) =>
+  collectionReadScope(req, req.user, { relation: 'group', parentScope: 'childGroups' })
 
 export const TrainingSessions: CollectionConfig = {
   slug: 'training-sessions',

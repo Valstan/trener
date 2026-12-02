@@ -1,8 +1,8 @@
-import type { Access, CollectionConfig, Where } from 'payload'
+import type { Access, CollectionConfig } from 'payload'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { adminOnly } from '../access/adminOnly'
-import { adminBranchId, branchGroupIds, coachGroupIds, isFullOwner, isCoach, isParent } from '../access/roles'
+import { collectionReadScope } from '../access/readScope'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutQuestionReply } from '../hooks/fanOutQuestionReply'
 
@@ -17,29 +17,11 @@ import { fanOutQuestionReply } from '../hooks/fanOutQuestionReply'
 // overrideAccess). author НЕ required намеренно: FK-грабля required-rel = NOT NULL ⨯
 // ON DELETE SET NULL (см. cleanupUserRelations) — при удалении аккаунта тренера его
 // реплики остаются в нитке родителя с author=null (рендер по authorRole).
-const readMessages: Access = async ({ req }) => {
-  const { user } = req
-  if (!user) return false
-  if (isFullOwner(user)) return true
-  // Админ филиала — контент групп своего филиала (M5).
-  const branch = adminBranchId(user)
-  if (branch != null) {
-    const ids = await branchGroupIds(req, branch)
-    if (!ids.length) return false
-    return { group: { in: ids } }
-  }
-  if (isCoach(user)) {
-    const ids = await coachGroupIds(req, user.id)
-    if (!ids.length) return false
-    const where: Where = { group: { in: ids } }
-    return where
-  }
-  if (isParent(user)) {
-    const where: Where = { parent: { equals: user.id } }
-    return where
-  }
-  return false
-}
+// Скоуп чтения — канон (access/readScope.ts): персонал — по своим группам,
+// родитель — свои реплики. Копия этого правила стояла здесь и в Questions
+// (обе — «по группе», поле parent денормировано с головы нитки); теперь она одна.
+const readMessages: Access = async ({ req }) =>
+  collectionReadScope(req, req.user, { relation: 'group', parentScope: 'own' })
 
 export const QuestionMessages: CollectionConfig = {
   slug: 'question-messages',

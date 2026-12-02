@@ -1,7 +1,8 @@
-import type { Access, CollectionConfig, PayloadRequest, Where } from 'payload'
+import type { Access, CollectionConfig, PayloadRequest } from 'payload'
 
 import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
-import { adminBranchId, adminOrStaffField, branchGroupIds, childGroupIds, coachGroupIds, isChild, isFullOwner, isCoach, isParent, parentGroupIds } from '../access/roles'
+import { collectionReadScope } from '../access/readScope'
+import { adminOrStaffField } from '../access/roles'
 import { cleanupMatchRelations } from '../hooks/cleanupMatchRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutMatchChange } from '../hooks/fanOutMatchChange'
@@ -27,35 +28,10 @@ import { relId } from '@/lib/relId'
 // #015 (authz по ролям): write — только тренер своей группы (adminOrCoachOwnGroup,
 // по полю group); read — scoped плоский `{group:{in: ids}}` (G90-safe: служебные
 // find в хелперах идут overrideAccess).
-const readMatches: Access = async ({ req }) => {
-  const { user } = req
-  if (!user) return false
-  if (isFullOwner(user)) return true
-  // Админ филиала — контент групп своего филиала (M5).
-  const branch = adminBranchId(user)
-  if (branch != null) {
-    const ids = await branchGroupIds(req, branch)
-    if (!ids.length) return false
-    return { group: { in: ids } }
-  }
-  if (isCoach(user)) {
-    const ids = await coachGroupIds(req, user.id)
-    if (!ids.length) return false
-    const where: Where = { group: { in: ids } }
-    return where
-  }
-  if (isParent(user)) {
-    const ids = await parentGroupIds(req, user.id)
-    if (!ids.length) return false
-    const where: Where = { group: { in: ids } }
-    return where
-  }
-  if (isChild(user)) {
-    const ids = await childGroupIds(req, user.id)
-    return ids.length ? { group: { in: ids } } : false
-  }
-  return false
-}
+// Скоуп чтения — канон (access/readScope.ts): персонал — по своим группам,
+// родитель — группы СВОИХ детей (у матча нет поля parent), ребёнок — своя группа.
+const readMatches: Access = async ({ req }) =>
+  collectionReadScope(req, req.user, { relation: 'group', parentScope: 'childGroups', childScope: true })
 
 export const readMatchParticipants = readMatches
 

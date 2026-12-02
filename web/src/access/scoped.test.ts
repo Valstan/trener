@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 
-import { selfByField, selfByParent, selfByUser } from './scoped'
+import { selfByField, selfByUser } from './scoped'
 
 // Скоупинг «только свои» по relationship-полю (#015). Критик M2 (M7) отдельно
 // предупредил: это НЕ adminOrSelf — тот фильтрует по `id` САМОЙ записи (для users),
@@ -34,17 +34,12 @@ describe('selfByField', () => {
   })
 })
 
-describe('selfByUser / selfByParent', () => {
+describe('selfByUser', () => {
   it('selfByUser скоупит по полю user', () => {
     expect(call(selfByUser, { id: 3, roles: ['parent'] })).toEqual({ user: { equals: 3 } })
   })
 
-  it('selfByParent скоупит по полю parent', () => {
-    expect(call(selfByParent, { id: 9, roles: ['coach'] })).toEqual({ parent: { equals: 9 } })
-  })
-
-  it('владелец — true в обоих', () => {
+  it('владелец — true', () => {
     expect(call(selfByUser, { id: 1, roles: ['owner'] })).toBe(true)
-    expect(call(selfByParent, { id: 1, roles: ['owner'] })).toBe(true)
   })
 })

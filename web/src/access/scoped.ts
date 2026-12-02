@@ -20,5 +20,10 @@ export const selfByField =
 // Подписки на пуш (Devices) — владелец по полю `user`.
 export const selfByUser = selfByField('user')
 
-// Уведомления / RSVP (Notifications, Rsvps) — адресат/ответивший по полю `parent`.
-export const selfByParent = selfByField('parent')
+// ⚠️ Здесь НЕТ гейта «владелец по полю parent» (Notifications, Rsvps): он был
+// объявлен как `selfByParent`, но ПРОДАКШН-код его не использовал — ни одна
+// коллекция его не импортировала, а комментарий утверждал обратное («Уведомления /
+// RSVP — адресат по полю parent»). Правило «кто какие записи коллекции читает»
+// живёт в каноне access/readScope.ts (там же — персонал по группам/сессиям и
+// родитель по своим детям), а этот модуль — только про «свои записи по полю
+// user» (Devices, ChatReads). Мёртвый экспорт убран (промт КАРМАНА #765).

@@ -1,8 +1,8 @@
-import type { Access, CollectionConfig, Where } from 'payload'
+import type { Access, CollectionConfig } from 'payload'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { adminOnly } from '../access/adminOnly'
-import { adminBranchId, branchGroupIds, coachGroupIds, isFullOwner, isCoach, isParent } from '../access/roles'
+import { collectionReadScope } from '../access/readScope'
 import { cleanupQuestionRelations } from '../hooks/cleanupQuestionRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutQuestion } from '../hooks/fanOutQuestion'
@@ -20,29 +20,11 @@ import { fanOutQuestion } from '../hooks/fanOutQuestion'
 // через ребёнка, overrideAccess). read — scoped: родитель свои (parent==user), тренер
 // по своим группам (плоский {group:{in: coachGroupIds}}, G90-safe). update — adminOnly,
 // статус двигает эндпоинт тренера (overrideAccess после проверки владения).
-const readQuestions: Access = async ({ req }) => {
-  const { user } = req
-  if (!user) return false
-  if (isFullOwner(user)) return true
-  // Админ филиала — контент групп своего филиала (M5).
-  const branch = adminBranchId(user)
-  if (branch != null) {
-    const ids = await branchGroupIds(req, branch)
-    if (!ids.length) return false
-    return { group: { in: ids } }
-  }
-  if (isCoach(user)) {
-    const ids = await coachGroupIds(req, user.id)
-    if (!ids.length) return false
-    const where: Where = { group: { in: ids } }
-    return where
-  }
-  if (isParent(user)) {
-    const where: Where = { parent: { equals: user.id } }
-    return where
-  }
-  return false
-}
+// Скоуп чтения — канон (access/readScope.ts): персонал — по своим группам,
+// родитель — свои вопросы. Копия этого правила стояла здесь, в QuestionMessages
+// и ещё в четырёх коллекциях; теперь она одна.
+const readQuestions: Access = async ({ req }) =>
+  collectionReadScope(req, req.user, { relation: 'group', parentScope: 'own' })
 
 export const Questions: CollectionConfig = {
   slug: 'questions',
