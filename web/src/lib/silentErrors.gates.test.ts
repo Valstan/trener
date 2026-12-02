@@ -80,8 +80,8 @@ const routes = (): { rel: string; code: string }[] =>
     }))
 
 // Тело catch-блока: от открывающей скобки до парной закрывающей.
-const catchBodies = (code: string): { body: string; raw: string; name: string | null }[] => {
-  const out: { body: string; raw: string; name: string | null }[] = []
+const catchBodies = (code: string): { body: string; raw: string; name: string | null; start: number }[] => {
+  const out: { body: string; raw: string; name: string | null; start: number }[] = []
   const re = /catch\s*(?:\(\s*(\w+)\s*\))?\s*\{/g
   let match: RegExpExecArray | null
   while ((match = re.exec(code)) !== null) {
@@ -99,6 +99,7 @@ const catchBodies = (code: string): { body: string; raw: string; name: string | 
       body: code.slice(open + 1, end),
       raw: code.slice(match.index, end + 1),
       name: match[1] ?? null,
+      start: match.index,
     })
     re.lastIndex = end + 1
   }
@@ -350,8 +351,8 @@ const DB_READ_HOME = 'lib/dbRead.ts'
 const FALSY_CATCH = /\.catch\(\s*(?:\(\s*\)\s*)?=>\s*(?:null|undefined)\s*\)/
 
 /** Чтения базы (одна запись или список) с их позициями в коде. */
-const dbReads = (code: string): { args: string; end: number }[] => {
-  const out: { args: string; end: number }[] = []
+const dbReads = (code: string): { args: string; end: number; start: number }[] => {
+  const out: { args: string; end: number; start: number }[] = []
   const re = /(?:\.findByID|\.find)\(\{/g
   let match: RegExpExecArray | null
   while ((match = re.exec(code)) !== null) {
@@ -365,7 +366,11 @@ const dbReads = (code: string): { args: string; end: number }[] => {
         if (depth === 0) break
       }
     }
-    out.push({ args: code.slice(match.index + match[0].length - 1, end + 1), end: end + 1 })
+    out.push({
+      args: code.slice(match.index + match[0].length - 1, end + 1),
+      end: end + 1,
+      start: match.index,
+    })
     re.lastIndex = end + 1
   }
   return out
@@ -392,5 +397,184 @@ describe('сбой чтения записи в серверном коде не
     const code = readFileSync(join(SRC, 'lib', 'dbRead.ts'), 'utf8')
     expect(code).toMatch(/payload\.logger\.error\(/)
     expect(code).toMatch(/disableErrors:\s*true/)
+  })
+})
+
+// ─── Гейт «страница (server component) не теряет причину сбоя» ─────────────────
+//
+// ДЫРА ГЕЙТА, найденная в промте КАРМАНА #918.
+//
+// Гейты выше смотрели на ДВА слоя: маршруты (app/**/route.ts) и серверный слой
+// (web/src/** вне маршрутов — библиотеки и хуки). Третий слой — СТРАНИЦЫ
+// (server components, app/**/page.tsx) — в область не попадал вообще: walker
+// этого файла собирал только файлы `*.ts`, а страницы — это `*.tsx`.
+//
+// Следствие: шесть копий `.catch(() => null)` на чтении записи дожили до сих пор:
+//   • app/(frontend)/coach/question/[id]/page.tsx — группа и родитель для подписи;
+//   • app/(frontend)/parent/ask/[id]/page.tsx — группа для подписи;
+//   • app/(frontend)/coach/payments/player/[id]/page.tsx — ребёнок и филиал;
+//   • app/(frontend)/coach/payment-chats/[id]/page.tsx — платёжный диалог.
+// Промты #765 и #871 закрыли этот класс в маршрутах и в серверных библиотеках —
+// страницы остались за скобками, и правки туда никто не дотянул.
+//
+// Правило для страницы то же, что для маршрута:
+//   • чтение ЗАПИСИ, результат которого решает «есть ли запись» →
+//     `disableErrors: true`: «записи нет» — null (404), сбой базы — исключение;
+//   • чтение ЗАПИСИ для обогащения (подпись/цена) → канон lib/dbRead.ts
+//     (readByIdOrNull): «записи нет» — тихий null, сбой базы — причина в журнале;
+//   • пойманная ошибка либо используется, либо пишется в журнал, либо помечена
+//     «ожидаемо» (намеренный отказ, который логировать незачем).
+//
+// Клиентские компоненты ('use client') из области исключены НАМЕРЕННО: там
+// `.catch(() => null)` — обычная практика (ответ сервера может прийти битым), и
+// там нет серверного журнала, в который падала бы причина.
+
+/** Walker только по *.tsx — страницы и клиентские компоненты. */
+const walkTsx = (dir: string): string[] => {
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.')) continue
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) out.push(...walkTsx(full))
+    else if (entry.name.endsWith('.tsx')) out.push(full)
+  }
+  return out
+}
+
+/** Клиентский компонент — с директивой 'use client' в первых строках. */
+const isClientComponent = (code: string): boolean => {
+  const head = code.replace(/^\s*\/\/[^\n]*\n/gm, '').trimStart()
+  return head.startsWith("'use client'") || head.startsWith('"use client"')
+}
+
+/** Серверные компоненты — app/**\/*.tsx БЕЗ директивы 'use client'. */
+const serverComponents = (): { rel: string; code: string }[] =>
+  walkTsx(join(SRC, 'app'))
+    .map((file) => ({
+      rel: relative(SRC, file).split(sep).join('/'),
+      code: readFileSync(file, 'utf8'),
+    }))
+    .filter(({ code }) => !isClientComponent(code))
+
+/**
+ * Переменная, которой присвоен результат чтения: `const x = await payload.findByID(…)`.
+ *
+ * Возвращает null, если чтение не стоит в присваивании (например, оно внутри
+ * тернарника или внутри Promise.all) — такой случай гейтом не проверяется.
+ */
+const boundVar = (code: string, callIndex: number): string | null => {
+  const before = code.slice(Math.max(0, callIndex - 200), callIndex)
+  const m = /(?:const|let)\s+(\w+)\s*=\s*(?:await\s+)?[\w.]*\s*$/s.exec(before)
+  return m ? m[1] : null
+}
+
+/** Проверяет ли код результат чтения на отсутствие (`if (!x)` / `if (x == null)`). */
+const nullChecked = (code: string, fromIndex: number, v: string): boolean => {
+  const tail = code.slice(fromIndex, fromIndex + 240)
+  return new RegExp(`if\\s*\\(\\s*(?:!\\s*${v}\\b|${v}\\s*===?\\s*null)`).test(tail)
+}
+
+/**
+ * Вызовы канона чтения (lib/dbRead.ts) — конец всего вызова.
+ *
+ * Отдельный список, а не расширение dbReads: канон внутри уже гасит сбой сам
+ * (и пишет причину в журнал), поэтому проверка «disableErrors» к нему неприменима.
+ * А вот `.catch(() => null)` поверх канона — лишнее звено, которое скрывает, что
+ * причина уже ушла в журнал: гейт его тоже ловит.
+ *
+ * Конец вызова ищем по скобкам: аргумент-объект — не конец вызова (дальше идёт
+ * второй объект — контекст журнала), и окно проверки в 60 символов до него не
+ * дотягивалось.
+ */
+const canonReads = (code: string): { end: number; start: number }[] => {
+  const out: { end: number; start: number }[] = []
+  const re = /readByIdOrNull(?:<[^>]*>)?\s*\(/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code)) !== null) {
+    const open = code.indexOf('(', match.index)
+    let depth = 0
+    let end = open
+    for (; end < code.length; end++) {
+      if (code[end] === '(') depth++
+      else if (code[end] === ')') {
+        depth--
+        if (depth === 0) break
+      }
+    }
+    out.push({ end: end + 1, start: match.index })
+    re.lastIndex = end + 1
+  }
+  return out
+}
+
+describe('страница (server component) не теряет причину сбоя (промт КАРМАНА #918)', () => {
+  it('чтение записи на странице не глотает сбой базы в «нет ничего»', () => {
+    const offenders: string[] = []
+    for (const { rel, code } of serverComponents()) {
+      const stripped = stripComments(code)
+      // И обычное чтение, и вызов канона — оба «читают запись».
+      for (const read of [...dbReads(stripped), ...canonReads(stripped)]) {
+        // Обработчик сразу после чтения: `.catch(() => null)`.
+        const after = stripped.slice(read.end, read.end + 60)
+        if (FALSY_CATCH.test(after)) offenders.push(rel)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('чтение «есть ли запись» на странице идёт с disableErrors: true', () => {
+    // Без disableErrors «записи нет» прилетает исключением, а проверка `if (!x)` —
+    // мёртвая ветка: и «нет записи», и сбой базы уезжают в 500.
+    const offenders: string[] = []
+    for (const { rel, code } of serverComponents()) {
+      const stripped = stripComments(code)
+      for (const read of dbReads(stripped)) {
+        const v = boundVar(stripped, read.start)
+        if (!v) continue
+        if (!nullChecked(stripped, read.end, v)) continue
+        if (/disableErrors:\s*true/.test(read.args)) continue
+        offenders.push(rel)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('пойманная на странице ошибка либо используется, либо пишется в журнал — либо отказ помечен «ожидаемо»', () => {
+    // То же правило, что у маршрутов: страница — не слабее маршрута.
+    const offenders: string[] = []
+    for (const { rel, code } of serverComponents()) {
+      const stripped = stripComments(code)
+      for (const { body, raw, name, start } of catchBodies(stripped)) {
+        // «ожидаемо» ищем в ИСХОДНОМ коде: пометка живёт в комментарии, а
+        // stripComments вырезает комментарии (длина строк при этом сохраняется,
+        // поэтому смещения совпадают).
+        const marker = EXPECTED_MARK.test(code.slice(start, start + raw.length))
+        if (name) {
+          if (!new RegExp(`\\b${name}\\b`).test(body)) offenders.push(rel)
+          continue
+        }
+        if (HAS_LOG.test(body)) continue
+        if (marker) continue
+        if (body.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, '').trim() === '') continue
+        offenders.push(rel)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('на серверном компоненте нет обработчика, который проглатывает ошибку без следа', () => {
+    const offenders: string[] = []
+    for (const { rel, code } of serverComponents()) {
+      const stripped = stripComments(code)
+      EMPTY_HANDLER.lastIndex = 0
+      if (EMPTY_HANDLER.test(stripped)) offenders.push(rel)
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('область гейта — не пустая: серверные компоненты в проекте есть', () => {
+    // Страховка от «гейт проверяет ничего»: если область отбора отвалится,
+    // гейт станет зелёным вмиг — и это будет тихо. Тест обязазан это заметить.
+    expect(serverComponents().length).toBeGreaterThan(5)
   })
 })

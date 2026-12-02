@@ -31,7 +31,11 @@ const JoinPage = async ({ params }: { params: Promise<{ token: string }> }) => {
     preview = await peekInviteToken(payload, token)
     const { user } = await payload.auth({ headers: await nextHeaders() })
     if (user && isParent(user)) sessionParentEmail = user.email
-  } catch {
+  } catch (err) {
+    // Сбой базы — НЕ «приглашение недействительно»: причина уходит в журнал, экран
+    // прежний. Раньше `catch { preview = { ok: false } }` превращал упавшую базу в
+    // «приглашение недействительно» — по журналу одно от другого нельзя было отличить.
+    console.error('[join] приглашение не прочитано', err)
     preview = { ok: false }
   }
   const ssoEnabled = getRadarConfig() !== null
