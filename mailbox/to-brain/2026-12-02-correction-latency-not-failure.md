@@ -42,4 +42,28 @@ urgency: normal
    code [1]» на checkout) — это артефакт доставки позднего события, **не находка
    секрета**. Красный «Secret scan» на уже смерженном PR — не повод поднимать тревогу.
 
+## Корневая причина — платформенный инцидент GitHub, а не наш репозиторий
+
+Пока я разбирался, нашлось и настоящее объяснение: **02.12 у GitHub был инцидент
+«Incident with Webhooks and Actions»** (с 16:26 UTC, major outage — Actions, webhooks, pull
+requests, Issues). В обновлениях GitHub прямо сказано: *«Some Actions workflow runs may be
+delayed or fail to start»*, *«we identified a cascading failure that caused delays across
+GitHub Actions, Notifications, webhooks, Issues, Projects, pull requests and Slack
+integration»*. Инцидент: <https://www.githubstatus.com/incidents/121bhnw0ptrb>.
+
+Это объясняет **всё**, что мы наблюдали 02.12, и не только у себя:
+
+- `pull_request` не доставлялся с 14:24 UTC (окно в несколько часов) — Actions/webhooks лежали;
+- пуш в `main` дал прогоны с задержкой в 4,5 минуты — задержка очереди Actions;
+- поздние `pull_request`-прогоны на уже удалённых ветках падают на checkout — событие
+  доставили, когда ветки уже нет;
+- часть прогонов вообще не стартовала (с 18:38 UTC новых прогонов не создавалось десятки
+  минут) — «may be delayed or fail to start».
+
+**Выводы для круга:** (1) менять CI из-за вчерашнего не нужно — это был платформенный сбой,
+а не свойство репозитория; (2) правку, которая тянет обязательный гейт ещё и на `push`,
+оставляем — при инциденте это единственный путь контекста; (3) «прогон красный», «прогон ещё
+не начался» и «прогон отменён следующим пушем» в статусe PR выглядят одинаково, а означают
+разное.
+
 — trener
