@@ -2,6 +2,9 @@ import type { Payload } from 'payload'
 
 import { isParent } from '@/access/roles'
 import { countActiveConsents } from '@/lib/consent'
+import { readByIdOrNull } from '@/lib/dbRead'
+
+import type { User } from '@/payload-types'
 
 import { pushAllowedByConsent } from './consent'
 import type { PushMessage } from './message'
@@ -39,12 +42,22 @@ export const sendPushToUser = async (
   // Демо-пуш чужому телефону = инцидент (D-029/#133). Belt+suspenders: подписки
   // демо-юзеру и так не создаются (push/subscribe отвечает 403), но проверяем
   // здесь тоже — на случай устаревших/ручных записей Devices.
-  // Гонка с удалением юзера: новый findByID (в отличие от старого поведения)
-  // кидает NotFound вместо null — ловим явно, иначе полез бы наверх как 'failed'
-  // вместо тихого 'skipped' (аккаунт удалили между постановкой пуша и отправкой).
-  const target = await payload
-    .findByID({ collection: 'users', id: userId, depth: 0, overrideAccess: true })
-    .catch(() => null)
+  // Гонка с удалением юзера: findByID кидает NotFound, а «сбой базы» — другое
+  // исключение; ловим явно, иначе полез бы наверх как 'failed' вместо тихого
+  // 'skipped' (аккаунт удалили между постановкой пуша и отправкой).
+  //
+  // Читаем через канон (lib/dbRead.ts): «пользователя нет» — null без журнала,
+  // СБОЙ БАЗЫ — причина в журнале. Раньше `.catch(() => null)` делал оба случая
+  // одинаковыми: доставка молча пропускалась, и по журналу было не видно, что
+  // пуш не ушёл из-за упавшей базы, а не из-за отсутствия устройств.
+  const target = await readByIdOrNull<User>(
+    payload,
+    { collection: 'users', id: userId },
+    {
+      context: { userId },
+      errorText: '[push] адресат не прочитан — доставка пропущена',
+    },
+  )
   if (!target || target.demo) return 'skipped'
 
   // 152-ФЗ: после отзыва согласия обработка ПДн ребёнка прекращается (аудит #057 (f)).

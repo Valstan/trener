@@ -307,3 +307,90 @@ describe('сбой базы не выглядит как «не найдено»
     expect(offenders).toEqual([])
   })
 })
+
+// ─── Гейт «сбой базы не выглядит как «не найдено» — и в серверном коде» ─────────
+//
+// Продолжение того же класса дефекта (промт КАРМАНА #871) на слой, который гейт
+// #765 не видел: СЕРВЕРНЫЕ библиотеки и хуки (web/src/**, вне app/**/route.ts).
+//
+// Там чтение записи выглядело так:
+//
+//     const doc = await payload
+//       .findByID({ collection: 'groups', id: id, depth: 0, overrideAccess: true })
+//       .catch(() => null)
+//
+// `.catch(() => null)` СЪЕДАЛ два разных исхода: «записи нет» (штатный) и «база
+// упала» (исключение). Возвращалось одно и то же — null, — и причина исчезала:
+// ни в журнале, ни в ответе.
+//
+// Чем оборачивалось (восемь мест, все — в путях доставки и привязки):
+//   • groupCoaches — сбой базы выглядел как «у группы нет тренеров»: вопрос
+//     тренера или комментарий к матчу оставался БЕЗ пуша тренерам;
+//   • chatRecipients — сбой базы выглядел как «группа не нашлась»: в детской
+//     комнате тренеры (модерация) в адресаты не попадали;
+//   • fanOutPaymentMessage — сбой базы выглядел как «платёжного диалога нет»:
+//     весь фан-аут пропускался молча;
+//   • sendPushToUser — сбой базы выглядел как «у адресата нет устройств»;
+//   • demoFlagOfUser — сбой базы выглядел как «пользователь живой»;
+//   • resolvePlayerBranch — сбой базы выглядел как «группа не нашлась»;
+//   • peekInviteToken / linkPlayerToUser — сбой базы выглядел как «приглашение
+//     недействительно».
+//
+// КАНОН (lib/dbRead.ts): чтение идёт с `disableErrors: true` — «записи нет» это
+// null (штатно, в журнал не пишется), а сбой базы — исключение, и причина
+// ПИШЕТСЯ В ЖУРНАЛ. Возвращаемое значение — то же (null), то есть внешнее
+// поведение не меняется; меняется только то, что видно в журнале.
+//
+// Приёмка мутационная: вернуть в любой серверный файл `.catch(() => null)` на
+// чтении записи — этот тест обязан покраснеть.
+
+const DB_READ_HOME = 'lib/dbRead.ts'
+
+/** Обработчик, который глотает сбой чтения в «нет ничего». */
+const FALSY_CATCH = /\.catch\(\s*(?:\(\s*\)\s*)?=>\s*(?:null|undefined)\s*\)/
+
+/** Чтения базы (одна запись или список) с их позициями в коде. */
+const dbReads = (code: string): { args: string; end: number }[] => {
+  const out: { args: string; end: number }[] = []
+  const re = /(?:\.findByID|\.find)\(\{/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(code)) !== null) {
+    // Тело аргументов — до парной скобки объекта.
+    let depth = 0
+    let end = match.index + match[0].length - 1
+    for (; end < code.length; end++) {
+      if (code[end] === '{') depth++
+      else if (code[end] === '}') {
+        depth--
+        if (depth === 0) break
+      }
+    }
+    out.push({ args: code.slice(match.index + match[0].length - 1, end + 1), end: end + 1 })
+    re.lastIndex = end + 1
+  }
+  return out
+}
+
+describe('сбой чтения записи в серверном коде не теряется (промт КАРМАНА #871)', () => {
+  it('чтение записи не глотает сбой базы в «нет ничего»', () => {
+    const offenders: string[] = []
+    for (const { rel, code } of sources()) {
+      if (rel === DB_READ_HOME) continue // сам канон — эталон
+      const stripped = stripComments(code)
+      for (const read of dbReads(stripped)) {
+        // Обработчик сразу после чтения: `.catch(() => null)`.
+        const after = stripped.slice(read.end, read.end + 60)
+        if (FALSY_CATCH.test(after)) offenders.push(rel)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('канон чтения записи жив: причина сбоя пишется в журнал, «нет записи» — тихий null', () => {
+    // Гейт на живой канон: если правило перестанет логировать, тест обязан упасть
+    // (как в гейте пуш-рассылки выше).
+    const code = readFileSync(join(SRC, 'lib', 'dbRead.ts'), 'utf8')
+    expect(code).toMatch(/payload\.logger\.error\(/)
+    expect(code).toMatch(/disableErrors:\s*true/)
+  })
+})

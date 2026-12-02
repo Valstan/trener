@@ -1,6 +1,9 @@
 import type { Payload } from 'payload'
 
+import type { Group } from '@/payload-types'
+
 import { groupCoachIds } from './coaches'
+import { readByIdOrNull } from './dbRead'
 import { groupChildren } from './groupChildren'
 import { relId } from './relId'
 
@@ -31,7 +34,17 @@ export const chatRecipients = async (
     const groupId = relId(topic.group)
     if (groupId == null) return []
     const [group, children] = await Promise.all([
-      payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true }).catch(() => null),
+      // Сбой базы — НЕ «группы нет»: причина в журнале (канон lib/dbRead.ts).
+      // Раньше `.catch(() => null)` молча убирал тренеров из адресатов детской
+      // комнаты (модерация без уведомлений), и по журналу это было не видно.
+      readByIdOrNull<Group>(
+        payload,
+        { collection: 'groups', id: groupId },
+        {
+          context: { groupId },
+          errorText: '[chat] группа не прочиталась — тренеры не получили уведомление',
+        },
+      ),
       groupChildren(payload, [groupId], { limit: 1000 }),
     ])
     for (const c of children) {

@@ -1,5 +1,7 @@
 import type { Payload } from 'payload'
 
+import { readByIdOrNull } from '../dbRead'
+
 // КАНОН «кому шлём пуш о событии, касающемся всей сети» (ADR-0011: одно правило —
 // одно место).
 //
@@ -75,6 +77,10 @@ export const networkOwners = async (
  * считаем живым (демо=false). Иначе сбой чтения погасил бы демо-событие
  * наоборот — уведомление ушло бы живому адресату.
  *
+ * Но «сбой базы» и «пользователя нет» — разные вещи: сбой теперь попадает в журнал
+ * (канон lib/dbRead.ts), а штатное «пользователя нет» остаётся молчанием. Раньше
+ * `.catch(() => null)` делал оба случая одинаковыми.
+ *
  * @param id id пользователя; null/undefined → «не демо» (пользователя нет).
  */
 export const demoFlagOfUser = async (
@@ -82,8 +88,13 @@ export const demoFlagOfUser = async (
   id: number | string | null | undefined,
 ): Promise<boolean> => {
   if (id == null) return false
-  const user = await payload
-    .findByID({ collection: 'users', id: Number(id), depth: 0, overrideAccess: true })
-    .catch(() => null)
+  const user = await readByIdOrNull<{ id: number; demo?: boolean | null }>(
+    payload,
+    { collection: 'users', id: Number(id) },
+    {
+      context: { userId: Number(id) },
+      errorText: '[push] пользователь не прочитан — демо-признак принят за «живой»',
+    },
+  )
   return Boolean(user?.demo)
 }

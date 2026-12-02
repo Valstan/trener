@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import { looksLikeEmail } from '@/lib/emailAddress'
+import { readByIdOrNull } from '@/lib/dbRead'
 import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { relId } from '@/lib/relId'
 
@@ -71,9 +72,18 @@ export const peekInviteToken = async (
   const player =
     typeof tok.player === 'object' && tok.player !== null
       ? tok.player
-      : await payload
-          .findByID({ collection: 'players', id: playerId, depth: 1, overrideAccess: true })
-          .catch(() => null)
+      : // Сбой базы — НЕ «приглашение недействительно»: причина в журнале (канон
+        // lib/dbRead.ts). Раньше `.catch(() => null)` делал оба случая одинаковыми —
+        // родителю показывали отказ по ссылке, а по журналу было не видно, что
+        // упала база.
+        await readByIdOrNull<{ id: number; name?: string; group?: unknown }>(
+          payload,
+          { collection: 'players', id: playerId, depth: 1 },
+          {
+            context: { playerId },
+            errorText: '[invite] ребёнок не прочитан — приглашение выглядит недействительным',
+          },
+        )
   if (!player) return { ok: false }
 
   const group = (player as { group?: unknown }).group
@@ -179,9 +189,14 @@ export const linkPlayerToUser = async (
   userId: number | string,
   playerId: number | string,
 ): Promise<AcceptResult> => {
-  const player = await payload
-    .findByID({ collection: 'players', id: playerId, depth: 0, overrideAccess: true })
-    .catch(() => null)
+  const player = await readByIdOrNull<{ id: number; parent?: unknown; group?: unknown; branch?: unknown }>(
+    payload,
+    { collection: 'players', id: playerId },
+    {
+      context: { playerId, userId },
+      errorText: '[invite] ребёнок не прочитан — привязка не выполнена',
+    },
+  )
   if (!player) return { ok: false, reason: 'error' }
 
   // Обе стороны — ЧИСЛА: relId приводит и id ребёнка, и id аккаунта к общему виду.
