@@ -79,6 +79,64 @@ export const resolveMatchViews = async (
   }))
 }
 
+// ─── Канон «счёт матча и авторы гола» (ADR-0011: одно правило — одно место) ───
+//
+// Правило было написано в ДВУХ местах — своими словами:
+//   • app/(frontend)/coach/match/route.ts — создание матча;
+//   • app/(frontend)/coach/match/result/route.ts — внесение результата.
+//
+// Копии разошлись бы при первой же правке диапазона (счёт 0..999, гол 1..99):
+// правило надо было искать в двух файлах, а третий маршрут («переиграть матч»)
+// мог унаследовать не тот диапазон. Теперь правило одно здесь, а маршруты его
+// читают.
+//
+// ЧТО НЕ МЕНЯЕТСЯ: и диапазоны, и «тихое отбрасывание» строк, которые правилам
+// не соответствуют (не 400 — гонка «ребёнка перевели» не должна ронять
+// сохранение матча), и порядок обхода списка.
+
+/** Максимальный счёт матча — страховка от мусора в теле запроса. */
+const MAX_MATCH_SCORE = 999
+
+/** Минимальное число голов у одного автора в одном матче. */
+const MIN_SCORER_GOALS = 1
+
+/** Максимальное число голов у одного автора в одном матче. */
+const MAX_SCORER_GOALS = 99
+
+/** Корректен ли счёт матча: целое от 0 до MAX_MATCH_SCORE. */
+export const isValidMatchScore = (n: number): boolean =>
+  Number.isInteger(n) && n >= 0 && n <= MAX_MATCH_SCORE
+
+/** Строка «автор гола» в том виде, как её присылает клиент. */
+type ScorerInput = { playerId?: unknown; goals?: unknown }
+
+/** Автор гола в том виде, как он пишется в матч. */
+export type Scorer = { player: number; goals: number }
+
+/**
+ * Разбор авторов голов: только дети группы матча, голы — целое 1..99.
+ *
+ * Строки, правилам не соответствующие, отбрасываются МОЛЧА (не 400): гонка
+ * «ребёнка перевели» не должна ронять сохранение матча.
+ *
+ * НЕ-объект в списке (например, `null`) — тоже отбрасывается, а не роняет
+ * запрос: раньше такая строка падала в `s.playerId` и уводила весь маршрут в
+ * 500, хотя правило прямо велит такие строки отбрасывать.
+ */
+export const parseMatchScorers = (raw: unknown, validPlayerIds: ReadonlySet<number>): Scorer[] => {
+  if (!Array.isArray(raw)) return []
+  const out: Scorer[] = []
+  for (const row of raw as (ScorerInput | null | undefined)[]) {
+    if (typeof row !== 'object' || row === null) continue
+    const player = Number(row.playerId)
+    const goals = Number(row.goals)
+    if (!validPlayerIds.has(player)) continue
+    if (!Number.isInteger(goals) || goals < MIN_SCORER_GOALS || goals > MAX_SCORER_GOALS) continue
+    out.push({ player, goals })
+  }
+  return out
+}
+
 // Правило «гол может забить только ребёнок из группы этого матча» (#057, векторы b, f).
 //
 // ПОЧЕМУ здесь, а не в validate вложенного поля `scorers[].player`: правилу нужен

@@ -6,6 +6,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { isCoach, isOwner } from '@/access/roles'
 import { groupChildren } from '@/lib/groupChildren'
+import { isValidMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
 
 // POST { groupId, matchDate, opponent, homeAway, location?, scoreOur?, scoreOpponent?,
@@ -16,8 +17,6 @@ import { staffCanManageGroup } from '@/lib/groupScope'
 // но #015-владение проверяем руками — тренер заводит ТОЛЬКО свои группы, а каждый
 // автор гола ДОЛЖЕН принадлежать этой группе (152-ФЗ: не протащить чужого ребёнка).
 export const dynamic = 'force-dynamic'
-
-type ScorerIn = { playerId?: unknown; goals?: unknown }
 
 export const POST = async (req: Request): Promise<Response> => {
   try {
@@ -53,13 +52,13 @@ export const POST = async (req: Request): Promise<Response> => {
     const scoreOur = hasScore ? Number(parsed.scoreOur) : null
     const scoreOpponent = hasScore ? Number(parsed.scoreOpponent) : null
 
-    const validScore = (n: number) => Number.isInteger(n) && n >= 0 && n <= 999
     if (
       typeof groupId !== 'number' ||
       !opponent ||
       !matchDate ||
       Number.isNaN(Date.parse(matchDate)) ||
-      (hasScore && (!validScore(scoreOur as number) || !validScore(scoreOpponent as number)))
+      (hasScore &&
+        (!isValidMatchScore(scoreOur as number) || !isValidMatchScore(scoreOpponent as number)))
     ) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
@@ -72,17 +71,13 @@ export const POST = async (req: Request): Promise<Response> => {
 
     // Авторы голов: только у сыгранного матча и только дети ЭТОЙ группы (иначе тихо
     // отбрасываем — не 400, чтобы гонка «ребёнка перевели» не роняла сохранение).
-    const rawScorers = hasScore && Array.isArray(parsed.scorers) ? (parsed.scorers as ScorerIn[]) : []
-    let scorers: { player: number; goals: number }[] = []
-    if (rawScorers.length) {
+    // Правило разбора — общий канон (lib/matches.ts).
+    const rawScorers = hasScore ? parsed.scorers : []
+    let scorers: Scorer[] = []
+    if (Array.isArray(rawScorers) && rawScorers.length) {
       const children = await groupChildren(payload, [groupId], { limit: 1000 })
       const validPlayerIds = new Set(children.map((c) => c.id))
-      scorers = rawScorers
-        .map((s) => ({ player: Number(s.playerId), goals: Number(s.goals) }))
-        .filter(
-          (s) =>
-            validPlayerIds.has(s.player) && Number.isInteger(s.goals) && s.goals >= 1 && s.goals <= 99,
-        )
+      scorers = parseMatchScorers(rawScorers, validPlayerIds)
     }
 
     await payload.create({

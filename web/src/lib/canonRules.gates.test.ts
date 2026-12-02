@@ -31,6 +31,8 @@ const PLAYER_BRANCH_HOME = 'lib/playerBranch.ts'
 const VALUES_HOME = 'lib/values.ts'
 const CONSENT_HOME = 'lib/consent.ts'
 const GROUP_CHILDREN_HOME = 'lib/groupChildren.ts'
+const MATCHES_HOME = 'lib/matches.ts'
+const PUSH_OWNERS_HOME = 'lib/push/owners.ts'
 
 const walk = (dir: string): string[] => {
   const out: string[] = []
@@ -173,6 +175,30 @@ const hasOwnGroupChildrenQuery = (code: string): boolean => {
   }
   return false
 }
+
+/**
+ * Инлайновая копия правила «счёт матча корректен» — диапазон 0..999, написанный
+ * своей строкой (как было в /coach/match и /coach/match/result).
+ */
+const INLINE_SCORE_RANGE =
+  /Number\.isInteger\([^)]*\)\s*&&\s*[\w.]+\s*>=\s*0\s*&&\s*[\w.]+\s*<=\s*999\b/
+
+/**
+ * Инлайновая копия правила «число голов у автора» — диапазон 1..99, написанный
+ * своей строкой (как было в /coach/match и /coach/match/result).
+ */
+const INLINE_GOALS_RANGE = /[\w.]+\.goals\s*>=\s*1\s*&&\s*[\w.]+\.goals\s*<=\s*99\b/
+
+/**
+ * Инлайновая копия правила «природа пользователя по его id» — чтение демо-признака
+ * через findByID пользователя (как было в fanOutPaymentMessage и fanOutRegistration).
+ *
+ * Ловится по форме: findByID по коллекции users, id приведён к Number, ошибка
+ * чтения проглочена. Другие чтения пользователя (например, lib/push/send.ts —
+ * там нужен весь документ, а не только признак) под форму не попадают.
+ */
+const INLINE_DEMO_FLAG_READ =
+  /findByID\([\s\S]{0,160}?collection:\s*'users'[\s\S]{0,160}?id:\s*Number\(/
 
 describe('канон правил — в одном месте (ADR-0011)', () => {
   it('relId определён ровно в одном месте — lib/relId.ts', () => {
@@ -417,6 +443,56 @@ describe('канон правил — в одном месте (ADR-0011)', () =
     const offenders = prodSources()
       .filter(({ rel }) => rel !== GROUP_CHILDREN_HOME)
       .filter(({ code }) => hasOwnGroupChildrenQuery(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  // ─── Два канона промта КАРМАНА #693 ─────────────────────────────────────────
+  //
+  // Правила были написаны в двух местах каждое — своими словами. Копии
+  // разошлись бы при первой же правке диапазона, а новая копия (третий
+  // маршрут / третий фан-аут) могла унаследовать не тот откат. На каждое —
+  // машинный гейт, иначе копия вернётся тихо.
+
+  it('правило «счёт матча и авторы гола» определено ровно в одном месте — lib/matches.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== MATCHES_HOME)
+      .filter(({ code }) => /const\s+(isValidMatchScore|parseMatchScorers)\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии правила «счёт матча» нет (диапазон 0..999)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== MATCHES_HOME)
+      .filter(({ code }) => INLINE_SCORE_RANGE.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии правила «число голов у автора» нет (диапазон 1..99)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== MATCHES_HOME)
+      .filter(({ code }) => INLINE_GOALS_RANGE.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('правило «природа пользователя по его id» определено ровно в одном месте — lib/push/owners.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== PUSH_OWNERS_HOME)
+      .filter(({ code }) => /const\s+demoFlagOfUser\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии правила «демо-признак пользователя по id» нет (findByID users + Number(id))', () => {
+    // Копия правила возвращалась бы сюда тихо: третий фан-аут со своим чтением
+    // пользователя. Чтение документа пользователя целиком (lib/push/send.ts) —
+    // другое правило, под эту форму не попадает.
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== PUSH_OWNERS_HOME)
+      .filter(({ code }) => INLINE_DEMO_FLAG_READ.test(stripComments(code)))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })
