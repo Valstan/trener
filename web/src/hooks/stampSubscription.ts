@@ -1,6 +1,6 @@
 import type { CollectionBeforeChangeHook } from 'payload'
 
-import type { Subscription } from '../payload-types'
+import type { Player, Subscription } from '../payload-types'
 import { adminBranchId } from '../access/roles'
 import { relId } from '../lib/relId'
 import { resolvePlayerBranch } from '../lib/playerBranch'
@@ -12,9 +12,22 @@ import { resolvePlayerBranch } from '../lib/playerBranch'
 //     player→group→branch, а #111 умеет переводить ребёнка между группами —
 //     без денорма история выручки филиала переписывалась задним числом;
 //   • гейт границы для админа филиала — G211-класс: access-Where на СОЗДАНИИ
-//     ничего не ограничивает, поэтому «чужого ребёнка не записать» держит хук.
+//     ничего не ограничивает (Payload проверяет только истинность результата
+//     access.create), поэтому «чужого ребёнка не записать» держит хук.
 // Служебные find'ы — overrideAccess (G90). Работает и для админки, и для
 // server-mediated маршрута (тот передаёт user).
+//
+// ГРАНИЦА ФИЛИАЛА — fail-closed. Раньше чтение ребёнка, сама проверка филиала и
+// штамп лежали в одном try/catch, и catch проглатывал всё, что не было
+// «Оплату можно записать только ребёнку своего филиала» (отличали по ТЕКСТУ
+// сообщения — хрупкий признак). Последствие: сбой чтения ребёнка (база упала)
+// выглядел как «филиал определить не удалось» — и запись всё равно создавалась:
+//   • без штампа филиала (денорм пустой — платёж не виден в истории филиала);
+//   • БЕЗ ПРОВЕРКИ ГРАНИЦЫ: админ филиала мог записать оплату ребёнку чужого
+//     филиала (достаточно, чтобы чтение ребёнка упало).
+// Теперь сбой чтения виден в журнале, и для админа филиала он означает отказ:
+// границу, которую нельзя проверить, не проходят вслепую. Владелец сети
+// (myBranch = null) ограничен только своими правами — ему отказ не мешает.
 export const stampSubscription: CollectionBeforeChangeHook<Subscription> = async ({
   data,
   operation,
@@ -25,24 +38,47 @@ export const stampSubscription: CollectionBeforeChangeHook<Subscription> = async
   if (req.user && data.recordedBy == null) data.recordedBy = req.user.id
 
   const playerId = relId(data.player)
-  if (playerId != null) {
-    try {
-      const player = await req.payload.findByID({ collection: 'players', id: playerId, depth: 0, overrideAccess: true })
-      // Филиал ребёнка — по общему правилу (lib/playerBranch.ts): филиал ЕГО группы,
-      // иначе собственный филиал ребёнка.
-      const { branchId } = await resolvePlayerBranch(req.payload, player)
+  if (playerId == null) return data
 
-      const myBranch = req.user ? adminBranchId(req.user) : null
-      if (myBranch != null && String(branchId) !== String(myBranch)) {
-        throw new Error('Оплату можно записать только ребёнку своего филиала')
-      }
+  // Филиал, которым админ ведёт запись (null — владелец сети: ему не ограничено).
+  const myBranch = req.user ? adminBranchId(req.user) : null
 
-      if (data.branch == null && branchId != null) data.branch = Number(branchId)
-    } catch (err) {
-      if (err instanceof Error && err.message.includes('своего филиала')) throw err
-      req.payload.logger.warn({ err, playerId }, '[subscription] не удалось определить филиал записи')
+  let player: Player | null = null
+  try {
+    // disableErrors: «нет такого ребёнка» — штатный исход (null), а сбой базы —
+    // исключение: причина уходит в catch ниже, а не теряется (канон
+    // lib/dbRead.ts — тот же приём на чтении записи).
+    player = await req.payload.findByID({
+      collection: 'players',
+      id: playerId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
+  } catch (err) {
+    req.payload.logger.error(
+      { err, playerId },
+      '[subscription] не удалось прочитать ребёнка — филиал записи не определён',
+    )
+    if (myBranch != null) {
+      throw new Error('Не удалось проверить филиал ребёнка — оплату не записали')
     }
+    return data
   }
+
+  // Филиал ребёнка — по общему правилу (lib/playerBranch.ts): филиал ЕГО группы,
+  // иначе собственный филиал ребёнка.
+  const { branchId } = player
+    ? await resolvePlayerBranch(req.payload, player)
+    : { branchId: null as number | null }
+
+  // Проверка границы — ВНЕ try/catch: отказ по делу и сбой чтения больше не
+  // различаются по тексту сообщения, а значит и не могут быть перепутаны.
+  if (myBranch != null && String(branchId) !== String(myBranch)) {
+    throw new Error('Оплату можно записать только ребёнку своего филиала')
+  }
+
+  if (data.branch == null && branchId != null) data.branch = Number(branchId)
 
   return data
 }

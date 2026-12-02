@@ -2,10 +2,10 @@ import config from '@payload-config'
 import { NextResponse } from 'next/server'
 
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
-import type { PayloadRequest } from 'payload'
 import { getPayload } from 'payload'
 
 import { adminBranchId, branchGroupIds, isFullOwner } from '@/access/roles'
+import { branchChildrenWhere } from '@/lib/branchChildren'
 import { amountValid, paidRangeValid } from '@/lib/paymentInput'
 
 // POST { playerId, paidUntil, paidFrom?, amount?, note? } → запись абонемента (M8).
@@ -55,21 +55,14 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ error: 'Проверьте сумму' }, { status: 400 })
     }
 
-    // Скоуп админа филиала: ребёнок в группе филиала ИЛИ безгрупповой ребёнок филиала.
+    // Скоуп админа филиала: ребёнок в группе филиала ИЛИ безгрупповой ребёнок
+    // филиала. Правило «дети филиала» — канон (lib/branchChildren.ts).
     if (!isFullOwner(user) && branch != null) {
-      const groupIds = await branchGroupIds({ payload } as unknown as PayloadRequest, branch)
+      const groupIds = await branchGroupIds({ payload }, branch)
       const owned = await payload.find({
         collection: 'players',
         where: {
-          and: [
-            { id: { equals: playerId } },
-            {
-              or: [
-                ...(groupIds.length ? [{ group: { in: groupIds } }] : []),
-                { branch: { equals: branch } },
-              ],
-            },
-          ],
+          and: [{ id: { equals: playerId } }, branchChildrenWhere([branch], groupIds)],
         },
         limit: 1,
         depth: 0,
