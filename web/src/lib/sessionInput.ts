@@ -16,6 +16,27 @@ const parseText = (v: unknown, max: number): string | undefined => {
   return t ? t.slice(0, max) : undefined
 }
 
+// Инвариант «тренировка заканчивается позже, чем начинается» — ОДНО правило на все
+// пути записи: создание, пачка, частичная правка, правка через админку.
+//
+// ПОЧЕМУ это отдельное правило, а не проверка внутри парсеров: инвариант
+// принадлежит ДАННЫМ (тренировке), а не одному способу их записи. Проверка в
+// разборе входа видела пару только тогда, когда обе даты приходили в ОДНОМ
+// запросе; частичная правка («передвинул конец») и правка через админку в неё
+// не попадали — и тренировка оставалась с окончанием РАНЬШЕ начала, молча.
+// Правило читают оба пути: разбор входа (здесь) и гейт коллекции
+// (hooks/guardSessionRange.ts).
+export const SESSION_RANGE_ERROR = 'Окончание тренировки должно быть позже начала'
+
+export const sessionRangeValid = (startDate: unknown, endDate: unknown): boolean => {
+  // Одно из полей не задано (окончание у тренировки необязательно) — сравнивать нечего.
+  if (startDate == null || endDate == null) return true
+  const start = new Date(startDate as string | number | Date).getTime()
+  const end = new Date(endDate as string | number | Date).getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return false
+  return end > start
+}
+
 export type SessionCreateInput = {
   groupId: number
   startDate: string
@@ -34,7 +55,7 @@ export const parseSessionCreate = (raw: unknown): SessionCreateInput | null => {
 
   const endDate = r.endDate == null || r.endDate === '' ? undefined : parseDate(r.endDate)
   if (r.endDate != null && r.endDate !== '' && !endDate) return null
-  if (endDate && Date.parse(endDate) <= Date.parse(startDate)) return null
+  if (!sessionRangeValid(startDate, endDate)) return null
 
   return {
     groupId,
@@ -72,7 +93,7 @@ export const parseSessionBatch = (raw: unknown, maxOccurrences: number): Session
     if (!startDate) return null
     const endDate = o.endDate == null || o.endDate === '' ? undefined : parseDate(o.endDate)
     if (o.endDate != null && o.endDate !== '' && !endDate) return null
-    if (endDate && Date.parse(endDate) <= Date.parse(startDate)) return null
+    if (!sessionRangeValid(startDate, endDate)) return null
     occurrences.push({ startDate, endDate: endDate ?? undefined })
   }
 
@@ -117,7 +138,10 @@ export const parseSessionPatch = (raw: unknown): SessionPatchInput | null => {
       data.endDate = d
     }
   }
-  if (data.startDate && data.endDate && Date.parse(data.endDate) <= Date.parse(data.startDate)) return null
+  // Пара целиком в патче — проверяем здесь. Частичная правка (пришёл только ОДИН
+  // конец) здесь не проверяется: вторую дату знает только сохранённый документ —
+  // её проверяет гейт коллекции (hooks/guardSessionRange.ts).
+  if (!sessionRangeValid(data.startDate, data.endDate)) return null
 
   if (r.location !== undefined) data.location = parseText(r.location, MAX_LOCATION) ?? null
   if (r.note !== undefined) data.note = parseText(r.note, MAX_NOTE) ?? null
