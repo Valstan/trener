@@ -2,8 +2,8 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { isChild, isCoach, isOwner, isParent } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
+import { authorRoleOf } from '@/lib/authorRole'
 import { relId } from '@/lib/relId'
 
 export const POST = async (req: Request): Promise<Response> => {
@@ -27,7 +27,11 @@ export const POST = async (req: Request): Promise<Response> => {
       disableErrors: true,
     })
     if (!match) return NextResponse.json({ ok: false }, { status: 404 })
-    const authorRole = isOwner(user) ? 'staff' : isCoach(user) ? 'coach' : isParent(user) ? 'parent' : isChild(user) ? 'child' : null
+    // Роль автора — канон (lib/authorRole.ts). Раньше здесь стояла своя копия
+    // правила, в которой персоналом считался ТОЛЬКО владелец сети: админ филиала
+    // открывал матч своей группы (read-скоуп это разрешает), видел форму
+    // комментария и получал 403 — форму, которую нельзя было отправить.
+    const authorRole = authorRoleOf(user)
     if (!authorRole) return NextResponse.json({ ok: false }, { status: 403 })
     // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
     await payload.create({ collection: 'match-comments', data: { match: match.id, group: relId(match.group)!, author: user.id, authorName: user.name || 'Участник', authorRole, body }, user, overrideAccess: true })

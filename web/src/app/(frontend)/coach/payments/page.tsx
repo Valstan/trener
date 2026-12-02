@@ -5,8 +5,9 @@ import { getPayload } from 'payload'
 import React from 'react'
 import Link from 'next/link'
 
-import { adminBranchId, isOwner, isPending } from '@/access/roles'
+import { isPending } from '@/access/roles'
 import { branchChildrenWhere } from '@/lib/branchChildren'
+import { isStaffUser } from '@/lib/authorRole'
 import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuDate } from '@/lib/formatDate'
 import { loadOwnerBranch } from '@/lib/ownerBranch'
@@ -28,7 +29,7 @@ const CoachPaymentsPage = async ({ searchParams }: { searchParams: Promise<{ mon
   const { user } = await payload.auth({ headers: await nextHeaders() })
   if (!user) redirect('/login')
   if (isPending(user)) redirect('/pending')
-  const canWrite = isOwner(user) || adminBranchId(user) != null
+  const canWrite = isStaffUser(user)
   if (!canWrite) redirect('/')
 
   // Контекст филиала владельца (M5 PR-D) — сужает группы/детей.
