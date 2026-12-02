@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import { hasRole } from '@/access/roles'
 import { createInviteToken } from '@/lib/auth/invite'
 import { branchCanAcceptConsents } from '@/lib/legal'
-import { relId } from '@/lib/relId'
+import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { serverBase } from '@/lib/serverBase'
 
 // POST { playerId } → join-ссылка для приглашения родителя. Только персонал, и тренер —
@@ -43,14 +43,9 @@ export const POST = async (req: Request): Promise<Response> => {
 
     // Жёсткий гейт D-016: филиал без полных реквизитов и подписанного договора
     // поручения не приглашает родителей (иначе соберём привязки без права на согласие).
-    const groupId = relId(player.group)
-    let branchId = relId(player.branch)
-    if (groupId != null) {
-      const group = await payload
-        .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
-        .catch(() => null)
-      branchId = relId(group?.branch) ?? branchId
-    }
+    // Филиал ребёнка — по общему правилу (lib/playerBranch.ts): филиал ЕГО группы,
+    // иначе собственный филиал ребёнка.
+    const { branchId } = await resolvePlayerBranch(payload, player)
     const branch =
       branchId != null
         ? await payload.findByID({ collection: 'branches', id: branchId, depth: 0, overrideAccess: true }).catch(() => null)

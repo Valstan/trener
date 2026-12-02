@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import { looksLikeEmail } from '@/lib/emailAddress'
+import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { relId } from '@/lib/relId'
 
 import { applicantUpgrade } from './applicantUpgrade'
@@ -153,14 +154,9 @@ const completeParentProfile = async (
     }
 
     if (relId(user.branch) == null) {
-      const groupId = relId(player.group)
-      let branchId = relId(player.branch)
-      if (groupId != null) {
-        const group = await payload
-          .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
-          .catch(() => null)
-        branchId = relId(group?.branch) ?? branchId
-      }
+      // Филиал ребёнка — по общему правилу (lib/playerBranch.ts): филиал ЕГО группы,
+      // иначе собственный филиал ребёнка.
+      const { branchId } = await resolvePlayerBranch(payload, player)
       if (branchId != null) data.branch = branchId
     }
 

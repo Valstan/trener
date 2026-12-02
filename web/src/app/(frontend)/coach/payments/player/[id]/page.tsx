@@ -8,6 +8,7 @@ import React from 'react'
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
 import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuDate } from '@/lib/formatDate'
+import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { sumAmounts } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
 import { STATUS_VIEW, subscriptionStatus } from '@/lib/subscriptionStatus'
@@ -36,11 +37,9 @@ const PlayerPaymentsPage = async ({ params }: { params: Promise<{ id: string }> 
     .catch(() => null)
   if (!player) notFound()
 
-  const groupId = relId(player.group)
-  const group = groupId != null
-    ? await payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true }).catch(() => null)
-    : null
-  const branchId = relId(group?.branch) ?? relId(player.branch)
+  // Филиал ребёнка — по общему правилу (lib/playerBranch.ts): филиал ЕГО группы,
+  // иначе собственный филиал ребёнка.
+  const { group, branchId } = await resolvePlayerBranch(payload, player)
   const branch = branchId != null
     ? await payload.findByID({ collection: 'branches', id: branchId, depth: 0, overrideAccess: true }).catch(() => null)
     : null
