@@ -1,5 +1,3 @@
-import type { Payload } from 'payload'
-
 // Пуш родителю после отзыва согласия — аудит #057, вектор (f), high.
 //
 // Суть находки: `sendPushToUser` глушила ТОЛЬКО демо-адресата. Ни один путь отправки
@@ -32,11 +30,6 @@ import type { Payload } from 'payload'
 export const pushAllowedByConsent = (i: { parent: boolean; consentsCount: number }): boolean =>
   !i.parent || i.consentsCount > 0
 
-export const countActiveConsents = async (payload: Payload, parentId: number | string): Promise<number> => {
-  const res = await payload.count({
-    collection: 'consents',
-    where: { and: [{ parent: { equals: parentId } }, { consentGiven: { equals: true } }] },
-    overrideAccess: true,
-  })
-  return res.totalDocs
-}
+// Сколько активных согласий у родителя — канон живёт в lib/consent.ts (общий с
+// гейтом согласия и экраном отзыва): правило было написано в трёх местах, и
+// копии разошлись по форме фильтра.

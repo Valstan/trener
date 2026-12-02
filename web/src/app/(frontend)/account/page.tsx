@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { isChild, isCoach, isParent, isPending } from '@/access/roles'
+import { countActiveConsents } from '@/lib/consent'
 import { ECOSYSTEM_CITY } from '@/lib/ecosystem'
 import { relId } from '@/lib/relId'
 
@@ -44,9 +45,10 @@ const AccountPage = async () => {
   const children = isParent(user)
     ? (await payload.find({ collection: 'players', depth: 1, limit: 100, pagination: false, user, overrideAccess: false })).docs
     : []
-  // Активное согласие — для секции отзыва (D-016 §5).
+  // Активное согласие — для секции отзыва (D-016 §5). Считает канон
+  // (lib/consent.ts) — тот же подсчёт, что у гейта согласия и у пуша.
   const hasConsent = isParent(user)
-    ? (await payload.count({ collection: 'consents', where: { parent: { equals: user.id } }, overrideAccess: true })).totalDocs > 0
+    ? (await countActiveConsents(payload, user.id)) > 0
     : false
   const childRequests = isParent(user) ? (await payload.find({ collection: 'child-registrations', where: { status: { equals: 'parent_review' } }, sort: 'createdAt', limit: 100, pagination: false, depth: 0, user, overrideAccess: false })).docs : []
 

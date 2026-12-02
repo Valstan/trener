@@ -38,9 +38,11 @@ describe('fanOutScheduleChange', () => {
 
     await fanOutScheduleChange({ doc: { id: 500, group: 77 }, req } as never)
 
-    // дети тянутся по группе сессии, overrideAccess (G90)
+    // дети тянутся по группе сессии, overrideAccess (G90). Форма условия — канона
+    // (lib/groupChildren.ts): список групп в `in`. Набор строк тот же, что у
+    // прежнего `equals` для одной группы (сверено на dev-БД: 2 группы, 8 детей).
     expect(find).toHaveBeenCalledOnce()
-    expect((find.mock.calls[0][0] as AnyArgs).where).toEqual({ group: { equals: 77 } })
+    expect((find.mock.calls[0][0] as AnyArgs).where).toEqual({ group: { in: [77] } })
     expect((find.mock.calls[0][0] as AnyArgs).overrideAccess).toBe(true)
 
     // supersede прошлых волн (C2): ПЕРВЫЙ update (до создания новых), overrideAccess.

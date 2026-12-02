@@ -1,8 +1,9 @@
 import type { Payload } from 'payload'
 
 import { isParent } from '@/access/roles'
+import { countActiveConsents } from '@/lib/consent'
 
-import { countActiveConsents, pushAllowedByConsent } from './consent'
+import { pushAllowedByConsent } from './consent'
 import type { PushMessage } from './message'
 
 export type PushOutcome = 'ok' | 'failed' | 'skipped'

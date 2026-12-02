@@ -10,6 +10,7 @@ import {
 } from '../access/roles'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { stampSubscription } from '../hooks/stampSubscription'
+import { groupChildren } from '../lib/groupChildren'
 import { MAX_PAYMENT_AMOUNT, paidRangeValid } from '../lib/paymentInput'
 
 // Абонемент ребёнка (M8, видение v2 §3.4): запись «оплачено с/по + сумма».
@@ -29,15 +30,8 @@ const playerIdsByGroups = async (
   groupIds: (string | number)[],
 ): Promise<(string | number)[]> => {
   if (!groupIds.length) return []
-  const res = await req.payload.find({
-    collection: 'players',
-    where: { group: { in: groupIds } },
-    depth: 0,
-    limit: 10000,
-    pagination: false,
-    overrideAccess: true,
-  })
-  return res.docs.map((p) => p.id)
+  const children = await groupChildren(req.payload, groupIds, { limit: 10000 })
+  return children.map((c) => c.id)
 }
 
 export const readSubscriptions: Access = async ({ req }) => {

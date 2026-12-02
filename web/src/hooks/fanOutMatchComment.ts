@@ -3,6 +3,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 import { groupCoaches } from '../lib/coaches'
 import { buildMatchCommentMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
+import { groupChildren } from '../lib/groupChildren'
 import { relId } from '../lib/relId'
 
 // Фан-аут комментария к матчу (доводка 09.08): комментарии создавались молча —
@@ -20,27 +21,18 @@ export const fanOutMatchComment: CollectionAfterChangeHook = async ({ doc, opera
   const authorId = relId((doc as { author?: unknown }).author)
 
   try {
-    const [coaches, players] = await Promise.all([
+    const [coaches, children] = await Promise.all([
       groupCoaches(payload, groupId),
-      payload.find({
-        collection: 'players',
-        where: { group: { equals: groupId } },
-        depth: 0,
-        limit: 1000,
-        pagination: false,
-        overrideAccess: true,
-      }),
+      groupChildren(payload, [groupId], { limit: 1000 }),
     ])
 
     const recipients = new Set<number>()
     for (const coachId of coaches) {
       recipients.add(coachId)
     }
-    for (const p of players.docs) {
-      const parentId = relId((p as { parent?: unknown }).parent)
-      if (parentId != null) recipients.add(Number(parentId))
-      const accountId = relId((p as { account?: unknown }).account)
-      if (accountId != null) recipients.add(Number(accountId))
+    for (const c of children) {
+      if (c.parentId != null) recipients.add(c.parentId)
+      if (c.accountId != null) recipients.add(c.accountId)
     }
     if (authorId != null) recipients.delete(Number(authorId))
     if (!recipients.size) return doc
