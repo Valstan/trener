@@ -1,7 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { BasePayload } from 'payload'
 
-import { resolveMatchViews, splitMatchViews } from './matches'
+import {
+  isValidMatchScore,
+  parseMatchScorers,
+  resolveMatchViews,
+  splitMatchViews,
+} from './matches'
 import type { MatchView } from '@/app/(frontend)/components/MatchCard'
 
 // resolveMatchViews разрешает id групп/авторов в имена overrideAccess'ом (публикация
@@ -122,5 +127,63 @@ describe('splitMatchViews', () => {
 
     expect(played).toHaveLength(0)
     expect(upcoming).toHaveLength(1)
+  })
+})
+
+// Канон «счёт матча и авторы гола» (ADR-0011). Правило было написано в двух
+// маршрутах (/coach/match и /coach/match/result) — копии разошлись бы при первой
+// же правке диапазона, а новая копия (третий маршрут) могла унаследовать не тот.
+describe('isValidMatchScore', () => {
+  it('целое от 0 до 999 — корректный счёт', () => {
+    expect(isValidMatchScore(0)).toBe(true)
+    expect(isValidMatchScore(3)).toBe(true)
+    expect(isValidMatchScore(999)).toBe(true)
+  })
+
+  it('дробный, отрицательный и за пределами диапазона — не счёт', () => {
+    expect(isValidMatchScore(-1)).toBe(false)
+    expect(isValidMatchScore(1.5)).toBe(false)
+    expect(isValidMatchScore(1000)).toBe(false)
+    expect(isValidMatchScore(Number.NaN)).toBe(false)
+  })
+})
+
+describe('parseMatchScorers', () => {
+  const group = new Set([7, 9])
+
+  it('автор из группы с целым числом голов — принимается', () => {
+    expect(parseMatchScorers([{ playerId: 7, goals: 2 }], group)).toEqual([{ player: 7, goals: 2 }])
+  })
+
+  it('автор из ЧУЖОЙ группы — тихо отбрасывается (не 400: гонка перевода не роняет матч)', () => {
+    expect(parseMatchScorers([{ playerId: 11, goals: 1 }], group)).toEqual([])
+  })
+
+  it('число голов вне 1..99 — отбрасывается', () => {
+    expect(parseMatchScorers([{ playerId: 7, goals: 0 }], group)).toEqual([])
+    expect(parseMatchScorers([{ playerId: 7, goals: 100 }], group)).toEqual([])
+    expect(parseMatchScorers([{ playerId: 7, goals: 1.5 }], group)).toEqual([])
+  })
+
+  it('мусорная строка (null) отбрасывается, а не роняет запрос', () => {
+    // Раньше такая строка падала в `s.playerId` и уводила маршрут в 500, хотя
+    // правило прямо велит такие строки отбрасывать.
+    expect(parseMatchScorers([null], group)).toEqual([])
+    expect(parseMatchScorers([null, { playerId: 7, goals: 1 }], group)).toEqual([
+      { player: 7, goals: 1 },
+    ])
+  })
+
+  it('не-массив и пустой список — пустой результат', () => {
+    expect(parseMatchScorers(null, group)).toEqual([])
+    expect(parseMatchScorers(undefined, group)).toEqual([])
+    expect(parseMatchScorers([], group)).toEqual([])
+  })
+
+  it('порядок списка сохраняется', () => {
+    expect(parseMatchScorers([{ playerId: 9, goals: 1 }, { playerId: 7, goals: 3 }], group)).toEqual([
+      { player: 9, goals: 1 },
+      { player: 7, goals: 3 },
+    ])
   })
 })

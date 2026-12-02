@@ -1,8 +1,8 @@
-import type { CollectionAfterChangeHook, Payload } from 'payload'
+import type { CollectionAfterChangeHook } from 'payload'
 
 import { buildPaymentMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
-import { sameNature } from '../lib/push/owners'
+import { demoFlagOfUser, sameNature } from '../lib/push/owners'
 import { relId } from '../lib/relId'
 
 // Фан-аут сообщения в платёжном диалоге (доводка 09.08): раньше нить не уведомляла
@@ -27,14 +27,9 @@ import { relId } from '../lib/relId'
 // Правило вместо этого: демо ↔ демо, живой ↔ живой. Признак берём у ИСТОЧНИКА
 // (автор реплики), а у получателей сверяем с ним — то же правило, что в
 // fanOutRegistration (там получатели отбираются по `demo` источника).
-const isDemoUser = async (payload: Payload, id: number | null): Promise<boolean> => {
-  if (id == null) return false
-  const user = await payload
-    .findByID({ collection: 'users', id: Number(id), depth: 0, overrideAccess: true })
-    .catch(() => null)
-  return Boolean(user?.demo)
-}
-
+//
+// Признак пользователя по id читается общим каноном (lib/push/owners.ts,
+// demoFlagOfUser) — раньше здесь стояла своя копия этого чтения.
 export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, operation, req }) => {
   if (operation !== 'create') return doc
 
@@ -56,9 +51,9 @@ export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, ope
     const parentId = relId(thread.parent)
     // Демо-признак нити (её родителя) и её автора. Обычно это один и тот же
     // человек — реплику родителя пишет он сам, — поэтому лишнего запроса нет.
-    const parentDemo = await isDemoUser(payload, parentId)
+    const parentDemo = await demoFlagOfUser(payload, parentId)
     const authorDemo =
-      authorId != null && authorId !== parentId ? await isDemoUser(payload, authorId) : parentDemo
+      authorId != null && authorId !== parentId ? await demoFlagOfUser(payload, authorId) : parentDemo
 
     const recipients = new Set<number>()
     if (fromStaff) {

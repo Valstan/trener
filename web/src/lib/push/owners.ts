@@ -58,3 +58,32 @@ export const networkOwners = async (
   })
   return owners.docs.filter((o) => sameNature(o.demo, sourceDemo)).map((o) => o.id)
 }
+
+/**
+ * Канон «природа пользователя по его id» — прочитать демо-признак пользователя.
+ *
+ * Правило было написано в ДВУХ местах — своими словами:
+ *   • hooks/fanOutPaymentMessage.ts — «демо ли автор реплики платёжного диалога»;
+ *   • hooks/fanOutRegistration.ts — «демо ли заявитель заявки ребёнка».
+ *
+ * Обе копии читали пользователя одинаково (findByID по users, depth: 0,
+ * overrideAccess, ошибка → «не демо») — но правило надо было искать в двух
+ * файлах, и новая копия (третий фан-аут) легко могла унаследовать не тот
+ * откат. Теперь правило одно здесь.
+ *
+ * Откат при сбое чтения СОХРАНЁН из обеих копий: пользователя не нашли →
+ * считаем живым (демо=false). Иначе сбой чтения погасил бы демо-событие
+ * наоборот — уведомление ушло бы живому адресату.
+ *
+ * @param id id пользователя; null/undefined → «не демо» (пользователя нет).
+ */
+export const demoFlagOfUser = async (
+  payload: Payload,
+  id: number | string | null | undefined,
+): Promise<boolean> => {
+  if (id == null) return false
+  const user = await payload
+    .findByID({ collection: 'users', id: Number(id), depth: 0, overrideAccess: true })
+    .catch(() => null)
+  return Boolean(user?.demo)
+}

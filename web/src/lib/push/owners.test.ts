@@ -1,7 +1,7 @@
 import type { Payload } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
-import { networkOwners, sameNature } from './owners'
+import { demoFlagOfUser, networkOwners, sameNature } from './owners'
 
 // Канон «кому шлём пуш о событии, касающемся всей сети» (промт КАРМАНА #537).
 //
@@ -84,5 +84,59 @@ describe('networkOwners — владельцы сети для пуша о со�
       where: { roles: { in: ['owner'] } },
       overrideAccess: true,
     })
+  })
+})
+
+// Канон «природа пользователя по его id». Правило было написано в двух фан-аутах
+// (fanOutPaymentMessage, fanOutRegistration) — копии читали пользователя одинаково,
+// но правило надо было искать в двух файлах.
+describe('demoFlagOfUser', () => {
+  const mockPayload = (docs: { id: number; demo?: boolean | null }[]): Payload =>
+    ({
+      findByID: vi.fn(async ({ id }: { id: number }) => {
+        const found = docs.find((d) => d.id === id)
+        if (!found) throw new Error('NotFound')
+        return found
+      }),
+    }) as unknown as Payload
+
+  it('демо-пользователь — признак demo', async () => {
+    expect(await demoFlagOfUser(mockPayload([{ id: 1, demo: true }]), 1)).toBe(true)
+  })
+
+  it('живой пользователь — признак не demo', async () => {
+    expect(await demoFlagOfUser(mockPayload([{ id: 1, demo: false }]), 1)).toBe(false)
+  })
+
+  it('null в users.demo — живой (ровно как isDemo в access/roles.ts)', async () => {
+    expect(await demoFlagOfUser(mockPayload([{ id: 1, demo: null }]), 1)).toBe(false)
+  })
+
+  it('пользователя нет — живой, запрос не делаем (откат при сбое чтения сохранён)', async () => {
+    const payload = mockPayload([])
+    expect(await demoFlagOfUser(payload, 42)).toBe(false)
+    expect(payload.findByID).toHaveBeenCalledTimes(1)
+  })
+
+  it('id не задан — живой, без запроса', async () => {
+    const payload = mockPayload([{ id: 1, demo: true }])
+    expect(await demoFlagOfUser(payload, null)).toBe(false)
+    expect(await demoFlagOfUser(payload, undefined)).toBe(false)
+    expect(payload.findByID).not.toHaveBeenCalled()
+  })
+
+  it('служебное чтение — overrideAccess (G90), depth 0', async () => {
+    const payload = mockPayload([{ id: 1, demo: true }])
+
+    await demoFlagOfUser(payload, 1)
+
+    expect(payload.findByID).toHaveBeenCalledWith(
+      expect.objectContaining({
+        collection: 'users',
+        id: 1,
+        depth: 0,
+        overrideAccess: true,
+      }),
+    )
   })
 })

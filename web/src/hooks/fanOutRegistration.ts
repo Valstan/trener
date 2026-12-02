@@ -7,18 +7,15 @@ import {
   buildRegistrationSubmittedMessage,
 } from '../lib/push/message'
 import { pushToUser, pushToUsers } from '../lib/push/fanout'
-import { networkOwners } from '../lib/push/owners'
+import { demoFlagOfUser, networkOwners } from '../lib/push/owners'
 import { relId } from '../lib/relId'
 
 // Заявка демо-тур, если демо-аккаунт (ребёнок) или предложенный родитель — демо-пользователь.
+// Признак пользователя по id читается общим каноном (lib/push/owners.ts,
+// demoFlagOfUser) — раньше здесь стояла своя копия этого чтения.
 const isDemoActor = async (payload: Payload, doc: ChildRegistration): Promise<boolean> => {
   for (const ref of [doc.account, doc.proposedParent]) {
-    const id = relId(ref)
-    if (id == null) continue
-    const u = await payload
-      .findByID({ collection: 'users', id: Number(id), depth: 0, overrideAccess: true })
-      .catch(() => null)
-    if (u?.demo) return true
+    if (await demoFlagOfUser(payload, relId(ref))) return true
   }
   return false
 }
