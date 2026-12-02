@@ -15,6 +15,7 @@ import {
 import { cleanupSessionRelations } from '../hooks/cleanupSessionRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutScheduleChange } from '../hooks/fanOutScheduleChange'
+import { guardSessionRange } from '../hooks/guardSessionRange'
 import { revalidateSchedule, revalidateScheduleDelete } from '../hooks/revalidateSchedule'
 import { trackSessionChange } from '../hooks/trackSessionChange'
 
@@ -73,8 +74,10 @@ export const TrainingSessions: CollectionConfig = {
     // с данными ребёнка недоступна через REST/GraphQL — UI-гейт обходится
     // адресной строкой и прямым API-вызовом.
     beforeOperation: [denyParentWithoutConsent],
-    // адресной строкой и API-вызовом.
-    beforeChange: [demoGuestLimit, trackSessionChange],
+    // Инвариант «окончание позже начала» — на всех путях записи тренировки
+    // (маршрут, админка, прямой REST-PATCH): разбор входа проверял пару только
+    // там, где обе даты приходили в одном запросе (hooks/guardSessionRange.ts).
+    beforeChange: [guardSessionRange, demoGuestLimit, trackSessionChange],
     afterChange: [fanOutScheduleChange, revalidateSchedule],
     // cleanup — beforeDelete (FK SET NULL ⨯ NOT NULL: чистим детей до удаления родителя).
     beforeDelete: [cleanupSessionRelations],

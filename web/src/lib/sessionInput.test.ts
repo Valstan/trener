@@ -1,6 +1,29 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseSessionCreate, parseSessionPatch } from './sessionInput'
+import { parseSessionCreate, parseSessionPatch, sessionRangeValid } from './sessionInput'
+
+describe('sessionRangeValid — инвариант «окончание позже начала»', () => {
+  it('окончание позже начала — валидно', () => {
+    expect(sessionRangeValid('2026-07-20T10:00', '2026-07-20T11:00')).toBe(true)
+  })
+
+  it('окончание раньше начала — невалидно', () => {
+    expect(sessionRangeValid('2026-07-20T10:00', '2026-07-20T09:00')).toBe(false)
+  })
+
+  it('окончание равно началу — невалидно', () => {
+    expect(sessionRangeValid('2026-07-20T10:00', '2026-07-20T10:00')).toBe(false)
+  })
+
+  it('окончания нет — валидно (поле необязательно)', () => {
+    expect(sessionRangeValid('2026-07-20T10:00', null)).toBe(true)
+    expect(sessionRangeValid('2026-07-20T10:00', undefined)).toBe(true)
+  })
+
+  it('мусорная дата — невалидно', () => {
+    expect(sessionRangeValid('мусор', '2026-07-20T11:00')).toBe(false)
+  })
+})
 
 describe('parseSessionCreate', () => {
   const valid = { groupId: 1, startDate: '2026-07-20T10:00' }
@@ -64,6 +87,14 @@ describe('parseSessionPatch', () => {
     expect(
       parseSessionPatch({ sessionId: 5, startDate: '2026-07-20T10:00', endDate: '2026-07-20T09:00' }),
     ).toBeNull()
+  })
+
+  it('частичная правка (пришёл один конец) разбором не проверяется — это делает гейт коллекции', () => {
+    // Вторую дату знает только сохранённый документ, а разбор входа её не видит:
+    // итоговую пару собирает hooks/guardSessionRange.ts. Здесь фиксируем, что
+    // разбор НЕ отвергает такой вход сам (иначе он стал бы второй копией правила).
+    expect(parseSessionPatch({ sessionId: 5, endDate: '2026-07-19T09:00' })).not.toBeNull()
+    expect(parseSessionPatch({ sessionId: 5, startDate: '2026-07-21T12:00' })).not.toBeNull()
   })
 
   it('cancel:true → status cancelled', () => {

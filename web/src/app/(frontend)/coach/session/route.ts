@@ -9,7 +9,7 @@ import { buildSessionsCreatedMessage } from '@/lib/push/message'
 import { pushToUsers } from '@/lib/push/fanout'
 import { relId } from '@/lib/relId'
 import { MAX_OCCURRENCES } from '@/lib/repeatSchedule'
-import { parseSessionBatch, parseSessionCreate, parseSessionPatch } from '@/lib/sessionInput'
+import { parseSessionBatch, parseSessionCreate, parseSessionPatch, SESSION_RANGE_ERROR } from '@/lib/sessionInput'
 
 // Фронтовый composer расписания (дорожная карта после #64): тренер заводит/правит/
 // отменяет тренировки без Payload-админки.
@@ -131,7 +131,12 @@ export const PATCH = async (req: Request): Promise<Response> => {
         user,
         overrideAccess: false,
       })
-    } catch {
+    } catch (err) {
+      // Гейт диапазона дат (hooks/guardSessionRange.ts): тренировка есть, просто
+      // окончание вышло раньше начала — это 400 с текстом, а не «не найдено».
+      if (err instanceof Error && err.message.includes(SESSION_RANGE_ERROR)) {
+        return NextResponse.json({ ok: false, error: SESSION_RANGE_ERROR }, { status: 400 })
+      }
       // Not found ИЛИ чужая группа — не различаем (анти-enumeration, как /parent/ack).
       return NextResponse.json({ ok: false }, { status: 404 })
     }
