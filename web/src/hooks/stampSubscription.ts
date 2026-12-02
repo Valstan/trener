@@ -3,6 +3,7 @@ import type { CollectionBeforeChangeHook } from 'payload'
 import type { Subscription } from '../payload-types'
 import { adminBranchId } from '../access/roles'
 import { relId } from '../lib/relId'
+import { resolvePlayerBranch } from '../lib/playerBranch'
 
 // Штамп записи оплаты (M8 доводка 09.08), beforeChange на create:
 //   • recordedBy — КТО отметил оплату (раньше запись была анонимной: владелец не
@@ -27,14 +28,9 @@ export const stampSubscription: CollectionBeforeChangeHook<Subscription> = async
   if (playerId != null) {
     try {
       const player = await req.payload.findByID({ collection: 'players', id: playerId, depth: 0, overrideAccess: true })
-      const groupId = relId(player?.group)
-      let branchId = relId(player?.branch)
-      if (groupId != null) {
-        const group = await req.payload
-          .findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
-          .catch(() => null)
-        branchId = relId(group?.branch) ?? branchId
-      }
+      // Филиал ребёнка — по общему правилу (lib/playerBranch.ts): филиал ЕГО группы,
+      // иначе собственный филиал ребёнка.
+      const { branchId } = await resolvePlayerBranch(req.payload, player)
 
       const myBranch = req.user ? adminBranchId(req.user) : null
       if (myBranch != null && String(branchId) !== String(myBranch)) {

@@ -27,6 +27,7 @@ const EMAIL_ADDRESS_HOME = 'lib/emailAddress.ts'
 const FORMAT_DATE_HOME = 'lib/formatDate.ts'
 const SITE_URL_HOME = 'lib/site.ts'
 const OWNERS_HOME = 'lib/push/owners.ts'
+const PLAYER_BRANCH_HOME = 'lib/playerBranch.ts'
 
 const walk = (dir: string): string[] => {
   const out: string[] = []
@@ -132,6 +133,20 @@ const hasInlineIdParse = (code: string): boolean => {
     if (/\.id\b/.test(branch)) return true
   }
   return false
+}
+
+/**
+ * Копия правила «филиал ребёнка» (филиал его группы ?? собственный филиал ребёнка):
+ * файл САМ грузит группу по id И считает филиал из неё с откатом (??) — вместо
+ * чтения канона (lib/playerBranch.ts).
+ *
+ * Два признака ВМЕСТЕ, а не по одному: откат «-1» в map-lookup'ах (страницы
+ * списков оплат) — это НЕ копия правила, там другой смысл («не найдено в карте»).
+ */
+const hasInlinePlayerBranch = (code: string): boolean => {
+  const loadsGroupById = /findByID\(\s*\{[^}]*collection:\s*'groups'/.test(code)
+  const branchFallback = /relId\([^)]*\??\.branch[^)]*\)\s*\?\?/.test(code)
+  return loadsGroupById && branchFallback
 }
 
 describe('канон правил — в одном месте (ADR-0011)', () => {
@@ -310,6 +325,29 @@ describe('канон правил — в одном месте (ADR-0011)', () =
       .filter(({ code }) =>
         code.includes("toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })"),
       )
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  // ─── Правило «филиал ребёнка» (промт КАРМАНА #548) ───────────────────────────
+  //
+  // Правило было написано в ПЯТИ местах (филиал записи оплаты, филиал аккаунта
+  // родителя, филиал приглашения, экран оплат ребёнка, чистая часть в
+  // lib/paymentBranch.ts) — своими словами и с разной формой. Копии разошлись бы
+  // при первой же правке отката; новая копия вернулась бы тихо.
+
+  it('правило «филиал ребёнка» определено ровно в одном месте — lib/playerBranch.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== PLAYER_BRANCH_HOME)
+      .filter(({ code }) => /const\s+(playerBranchId|resolvePlayerBranch)\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии правила «филиал ребёнка» нет (своя загрузка группы + откат)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== PLAYER_BRANCH_HOME)
+      .filter(({ code }) => hasInlinePlayerBranch(stripComments(code)))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })

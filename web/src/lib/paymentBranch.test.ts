@@ -1,34 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { childBranchId, parentBranchIds } from './paymentBranch'
+import { parentBranchIds } from './paymentBranch'
 
 // Бэклог п.16: страница parent/payment-chat и маршрут payment-chat/message считали
 // филиал платёжного диалога по РАЗНЫМ правилам — «филиал группы ?? филиал ребёнка»
 // и «только филиал группы». У ребёнка без группы (группу ещё не распределили)
 // страница показывала ветку и форму отправки, а отправка уходила в 403. Теперь оба
 // берут филиал из одного резолва.
-
-describe('childBranchId — филиал ребёнка', () => {
-  it('филиал группы приоритетнее собственного филиала ребёнка', () => {
-    expect(childBranchId({ group: { id: 5, branch: 3 }, branch: 9 })).toBe(3)
-  })
-
-  it('у группы нет филиала — берётся собственный филиал ребёнка', () => {
-    expect(childBranchId({ group: { id: 5, branch: null }, branch: 9 })).toBe(9)
-  })
-
-  it('у ребёнка нет группы — берётся собственный филиал', () => {
-    expect(childBranchId({ group: null, branch: 9 })).toBe(9)
-  })
-
-  it('филиала нет нигде — null (диалог не положен)', () => {
-    expect(childBranchId({ group: null, branch: null })).toBeNull()
-  })
-
-  it('связь приходит числом (depth:0) — филиал ребёнка', () => {
-    expect(childBranchId({ group: 5, branch: 9 })).toBe(9)
-  })
-})
+//
+// Само правило «филиал ребёнка» живёт в каноне (lib/playerBranch.ts) — его проверки
+// в playerBranch.test.ts.
 
 describe('parentBranchIds — филиалы родителя', () => {
   it('собирает филиалы всех детей без повторов', async () => {

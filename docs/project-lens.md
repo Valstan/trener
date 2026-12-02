@@ -18,8 +18,8 @@
 #424: §4.2 лестница `staffScope`, §4.4 `paymentBranch.ts`, §5 связи; §9 — маршрут
 чтения, без изменений; правка по промту КАРМАНА #523: §4.2 — мелкие каноны
 `serverBase`/`emailAddress`/`formatDate`, §4.4 — новые модули; правка по промту
-КАРМАНА #548: §4.2 — правило «окончание позже начала», §4.3 — `guardSessionRange`,
-§4.4 — `sessionInput.ts`).
+КАРМАНА #548: §4.2 — правила «окончание позже начала» и «филиал ребёнка», §4.3 —
+`guardSessionRange`, §4.4 — `sessionInput.ts` и `playerBranch.ts`).
 
 ---
 
@@ -192,6 +192,19 @@ regex-литерал с «@», а копия `includes('@')` была для н�
 раньше начала молча. Гейт `lib/sessionRange.gates.test.ts` держит и подключение
 гейта к коллекции, и отсутствие инлайновых копий правила.
 
+Правило **«филиал ребёнка»** (промт КАРМАНА #548): филиал ребёнка = филиал ЕГО
+группы, а если группы нет (или у группы нет филиала) — собственный филиал ребёнка
+(`players.branch`). Правило было написано в **пяти** местах — филиал записи оплаты
+(`hooks/stampSubscription.ts`), филиал аккаунта родителя (`lib/auth/invite.ts`),
+филиал приглашения (`app/(frontend)/auth/invite/route.ts`), экран оплат ребёнка
+(`app/(frontend)/coach/payments/player/[id]/page.tsx`) и чистая часть в
+`lib/paymentBranch.ts` — своими словами, с разной формой и разной записью отката
+при сбое чтения группы. Теперь канон один (`lib/playerBranch.ts`: `playerBranchId` —
+чистая часть, `resolvePlayerBranch` — догружает группу, если она пришла числом при
+depth: 0), и читают его все потребители; откат при сбое («не нашли группу → филиал
+ребёнка») сохранён из всех копий. Гейт `lib/canonRules.gates.test.ts` краснеет на
+возврат копии (своя загрузка группы + откат).
+
 ### 4.3 Хуки — `web/src/hooks/`
 
 `fanOut*` (расписание, объявления, вопрос, ответ, матч, комментарий, платёж, чат,
@@ -207,7 +220,8 @@ regex-литерал с «@», а копия `includes('@')` была для н�
 |---|---|
 | `coverage.ts`, `rsvp.ts` | «приняли N из M», вердикт по пустой волне, ответы RSVP; сводка явки по тренировке и по списку (`loadRsvpSummaries`), что показывать на экране (`coverageScreen`) |
 | `consentGate.ts`, `legal.ts`, `legalSeedTexts.ts` | гейт согласия 152-ФЗ (страница/роут/REST), юр. документы |
-| `fee.ts`, `paymentTotals.ts`, `paymentInput.ts`, `subscriptionStatus.ts`, `paymentBranch.ts` | абонементы, деньги, статусы подписки, филиал платёжного диалога ребёнка |
+| `fee.ts`, `paymentTotals.ts`, `paymentInput.ts`, `subscriptionStatus.ts`, `paymentBranch.ts` | абонементы, деньги, статусы подписки, филиал платёжного диалога ребёнка (по канону `playerBranch.ts`) |
+| `playerBranch.ts` | канон «филиал ребёнка»: филиал ЕГО группы ?? собственный филиал ребёнка — чистая часть (`playerBranchId`) и полная (`resolvePlayerBranch`, догружает группу) |
 | `matches.ts`, `matchesScorers.ts` | матчи и валидация гола (группа матча) |
 | `playerDedup.ts`, `registrationFlow.ts` | дедупликация ребёнка при подтверждении заявки |
 | `groupScope.ts`, `chatTopicScope.ts`, `chatRecipients.ts`, `chatRead.ts` | скоупы групп и тем чата |
