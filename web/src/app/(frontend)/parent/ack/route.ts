@@ -33,9 +33,18 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 
-    const notif = await payload
-      .findByID({ collection: 'notifications', id: notificationId, depth: 0, overrideAccess: true })
-      .catch(() => null)
+    // disableErrors: «нет такого уведомления» — это null (штатный ответ 404), а сбой
+    // базы — исключение (500 + причина в журнале). Раньше `.catch(() => null)` делал
+    // оба случая одинаковыми, и по журналу было не отличить «уведомления нет» от
+    // «упала база» (тот же класс, что закрыт в промте КАРМАНА #693 для других
+    // маршрутов; здесь гейт его не видел — он ловил try/catch, а не findByID).
+    const notif = await payload.findByID({
+      collection: 'notifications',
+      id: notificationId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
 
     const decision = decideAck(notif ? { parent: relId(notif.parent), status: notif.status } : null, user.id)
     if (decision.action === 'reject') {

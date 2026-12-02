@@ -15,7 +15,18 @@ export const POST = async (req: Request): Promise<Response> => {
   const body = typeof raw?.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
   if (!matchId || !body) return NextResponse.json({ ok: false }, { status: 400 })
   try {
-    const match = await payload.findByID({ collection: 'matches', id: matchId, depth: 0, user, overrideAccess: false })
+    // disableErrors: «нет такого матча» или «не твой» — это null (404), а сбой базы —
+    // исключение. Раньше сбой базы давал тот же 403, что и отказ по делу, и по
+    // журналу одно от другого было не отличить.
+    const match = await payload.findByID({
+      collection: 'matches',
+      id: matchId,
+      depth: 0,
+      user,
+      overrideAccess: false,
+      disableErrors: true,
+    })
+    if (!match) return NextResponse.json({ ok: false }, { status: 404 })
     const authorRole = isOwner(user) ? 'staff' : isCoach(user) ? 'coach' : isParent(user) ? 'parent' : isChild(user) ? 'child' : null
     if (!authorRole) return NextResponse.json({ ok: false }, { status: 403 })
     // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
@@ -25,6 +36,9 @@ export const POST = async (req: Request): Promise<Response> => {
     // Публичная ошибка Payload (лимит демо D-029) — отдаём её текст и статус форме.
     const known = apiErrorResponse(err)
     if (known) return known
-    return NextResponse.json({ ok: false }, { status: 403 })
+    // Причина не теряется: раньше любой неопознанный сбой уходил в 403 без записи
+    // в журнал — «не отправилось» и «база упала» выглядели одинаково.
+    console.error('[match/comment]', err)
+    return NextResponse.json({ ok: false }, { status: 500 })
   }
 }

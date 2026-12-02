@@ -26,9 +26,16 @@ const CoachSessionPage = async ({ params }: { params: Promise<{ id: string }> })
   if (!user) redirect('/login')
   if (!hasRole(user, 'owner', 'admin', 'coach')) redirect('/') // admin филиала — полноправный staff (M5)
 
-  const session = await payload
-    .findByID({ collection: 'training-sessions', id: sessionId, depth: 0, overrideAccess: true })
-    .catch(() => null)
+  // disableErrors: «нет такой тренировки» — null (страница 404), а сбой базы —
+  // исключение: раньше `.catch(() => null)` делал оба случая одинаковыми, и
+  // тренер при упавшей базе видел «страница не найдена».
+  const session = await payload.findByID({
+    collection: 'training-sessions',
+    id: sessionId,
+    depth: 0,
+    overrideAccess: true,
+    disableErrors: true,
+  })
   if (!session) notFound()
   if (!(await coachCanSeeSession(payload, user, session))) redirect('/coach/schedule')
 

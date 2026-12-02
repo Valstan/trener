@@ -42,19 +42,32 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 
-    // владение: ребёнок принадлежит этому родителю
-    const player = await payload
-      .findByID({ collection: 'players', id: playerId, depth: 0, overrideAccess: true })
-      .catch(() => null)
+    // владение: ребёнок принадлежит этому родителю.
+    // disableErrors: «нет такого ребёнка» — null (штатный 403), а сбой базы —
+    // исключение (500 + причина в журнале). Раньше `.catch(() => null)` делал
+    // оба случая одинаковыми: сбой базы выглядел как «не ваш ребёнок».
+    const player = await payload.findByID({
+      collection: 'players',
+      id: playerId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
     if (!player || relId(player.parent) !== user.id) return NextResponse.json({ ok: false }, { status: 403 })
 
     // Аудит #057 (векторы b, c): тренировка должна быть ИЗ ГРУППЫ ребёнка. Раньше
     // sessionId не сверялся ни с существованием, ни с группой — родитель писал
     // «not_going» за своего ребёнка на любую тренировку сети, и запись падала в
     // coverage тренера чужого филиала (ср. /parent/question, где та же сверка есть).
-    const session = await payload
-      .findByID({ collection: 'training-sessions', id: sessionId, depth: 0, overrideAccess: true })
-      .catch(() => null)
+    // Та же разметка, что и выше: «нет такой тренировки» — null (404), сбой базы —
+    // исключение (500 + причина в журнале).
+    const session = await payload.findByID({
+      collection: 'training-sessions',
+      id: sessionId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
     if (!session) return NextResponse.json({ ok: false }, { status: 404 })
     if (relId(session.group) !== relId(player.group)) {
       return NextResponse.json({ ok: false }, { status: 400 })

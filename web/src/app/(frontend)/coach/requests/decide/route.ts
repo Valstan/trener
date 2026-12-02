@@ -30,9 +30,15 @@ export const POST = async (req: Request): Promise<Response> => {
     if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ ok: false }, { status: 400 })
 
     if (kind === 'adult') {
-      const target = await payload
-        .findByID({ collection: 'users', id, depth: 0, overrideAccess: true })
-        .catch(() => null)
+      // disableErrors: «нет такого заявителя» — null (штатный 404), а сбой базы —
+      // исключение (500 + причина в журнале).
+      const target = await payload.findByID({
+        collection: 'users',
+        id,
+        depth: 0,
+        overrideAccess: true,
+        disableErrors: true,
+      })
       const roles = Array.isArray(target?.roles) ? target!.roles : []
       const isApplicant = roles.includes('applicant') && !roles.some((r) => r !== 'applicant')
       if (!target || !isApplicant) return NextResponse.json({ ok: false }, { status: 404 })
@@ -53,9 +59,13 @@ export const POST = async (req: Request): Promise<Response> => {
 
     if (kind === 'child') {
       if (action !== 'reject' && action !== 'reopen') return NextResponse.json({ ok: false }, { status: 400 })
-      const registration = await payload
-        .findByID({ collection: 'child-registrations', id, depth: 0, overrideAccess: true })
-        .catch(() => null)
+      const registration = await payload.findByID({
+        collection: 'child-registrations',
+        id,
+        depth: 0,
+        overrideAccess: true,
+        disableErrors: true,
+      })
       if (!registration) return NextResponse.json({ ok: false }, { status: 404 })
       const next = childTransition(registration.status as ChildRegStatus, action)
       if (!next) return NextResponse.json({ ok: false }, { status: 409 })
