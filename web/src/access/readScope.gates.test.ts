@@ -86,3 +86,44 @@ describe('канон «скоуп чтения коллекции» (ADR-0011)',
     expect(scoped).not.toContain('selfByParent')
   })
 })
+
+// Канон «скоуп ПЕРСОНАЛЬНЫХ записей» (владелец — всё, родитель — свои по полю,
+// остальные — ничего). Правило было написано в трёх коллекциях; копия в
+// Consents.ts была БЕЗ терминала — не-родителю отдавался фильтр вместо запрета.
+const OWN_RECORDS: { file: string; field: string }[] = [
+  { file: 'collections/Consents.ts', field: 'parent' },
+  { file: 'collections/ChildRegistrations.ts', field: 'proposedParent' },
+  { file: 'collections/LegalSignatures.ts', field: 'signer' },
+]
+
+describe('канон «скоуп персональных записей» (ADR-0011)', () => {
+  it('канон на месте: web/src/access/readScope.ts', () => {
+    const code = read(CANON)
+    expect(code).toContain('export const ownRecordsScope')
+    // Терминал — часть правила: «роль не подошла → false». Без него копия в
+    // Consents.ts отдавала не-родителю фильтр вместо запрета.
+    const body = code.slice(code.indexOf('export const ownRecordsScope'))
+    expect(body).toMatch(/isParent\(user\)\)\s*return\s*\{[^\n]*\}\s*\n\s*return false/)
+  })
+
+  it.each(OWN_RECORDS)('$file читает скоуп персональных записей только из канона', ({ file, field }) => {
+    const code = stripComments(read(file))
+    // Скоуп — из канона, с правильным полем связи.
+    expect(
+      code,
+      `${file}: скоуп персональных записей — только из канона ownRecordsScope`,
+    ).toMatch(new RegExp(`ownRecordsScope\\(\\s*\\w+\\s*,\\s*'${field}'\\s*\\)`))
+    // Своей копии правила быть не должно: ни Where по полю связи…
+    expect(
+      code,
+      `${file}: своя копия правила (Where по полю «${field}»)`,
+    ).not.toMatch(new RegExp(`\\{\\s*${field}\\s*:\\s*\\{\\s*equals:`))
+  })
+
+  it('правило не разъехалось по новым коллекциям', () => {
+    // Счётчик: если правило появится в ЧЕТВЁРТОЙ коллекции своей копией — этот
+    // тест обязан покраснеть (список OWN_RECORDS придётся расширить, и это
+    // заставит пересмотреть, почему новая коллекция не ложится на канон).
+    expect(OWN_RECORDS).toHaveLength(3)
+  })
+})

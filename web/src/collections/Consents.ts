@@ -1,7 +1,8 @@
 import type { Access, CollectionConfig } from 'payload'
 
 import { adminOnly } from '../access/adminOnly'
-import { adminOrStaffField, hasRole, isFullOwner, isParent } from '../access/roles'
+import { ownRecordsScope } from '../access/readScope'
+import { adminOrStaffField, hasRole, isParent } from '../access/roles'
 import { CONSENT_POLICY_VERSION } from '../lib/consent'
 import { relId } from '../lib/relId'
 
@@ -15,12 +16,19 @@ import { relId } from '../lib/relId'
 //
 // #015: read закрыт (admin + сам родитель); правка/удаление — только админ
 // (согласие — юридическая запись, не редактируется задним числом обычными ролями).
-const readConsents: Access = ({ req: { user } }) => {
-  if (!user) return false
-  if (isFullOwner(user)) return true
-  // Родитель видит только свои согласия.
-  return { parent: { equals: user.id } }
-}
+//
+// Скоуп — канон (access/readScope.ts, ownRecordsScope): владелец видит всё,
+// родитель — свои согласия, ВСЕ ОСТАЛЬНЫЕ — ничего.
+//
+// Раньше здесь стояла СВОЯ копия этого правила — и она была БЕЗ терминала:
+// владельцу отдавалось `true`, а любому другому аутентифицированному (тренер,
+// ребёнок, заявитель, админ филиала) — Where «consents.parent = мой id». То есть
+// коллекция 152-ФЗ отдавала не-родителю фильтр вместо запрета, и согласие,
+// ошибочно адресованное не-родителю (createConsent для owner/admin роль цели
+// НЕ проверяет), читалось этим не-родителем — вместе со списком детей (ПДн).
+// Проектная доктрина — «все read-гейты терминалят на «роль не подошла → false»»
+// (access/chatScope.ts, access/readScope.test.ts); здесь терминала не было.
+const readConsents: Access = ({ req: { user } }) => ownRecordsScope(user, 'parent')
 
 // #015: согласие — юридическая запись «родитель X дал согласие за детей Y».
 // Поэтому create требует права на САМОГО родителя: родитель — только на себя,
