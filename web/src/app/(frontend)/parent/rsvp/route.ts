@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { isParent } from '@/access/roles'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { sessionId, playerId, response: 'going'|'not_going' } → ответ родителя об
 // участии ребёнка. #015: родитель отвечает ТОЛЬКО за своих детей (проверяем
@@ -23,17 +24,12 @@ export const POST = async (req: Request): Promise<Response> => {
     const consentGate = await consentRequiredResponse(payload, user)
     if (consentGate) return consentGate
 
-    let sessionId: unknown
-    let playerId: unknown
-    let response: unknown
-    try {
-      const body = (await req.json()) as { sessionId?: unknown; playerId?: unknown; response?: unknown }
-      sessionId = body?.sessionId
-      playerId = body?.playerId
-      response = body?.response
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const body = await readJsonBody(req)
+    const sessionId = body.sessionId
+    const playerId = body.playerId
+    const response = body.response
     if (
       typeof sessionId !== 'number' ||
       typeof playerId !== 'number' ||

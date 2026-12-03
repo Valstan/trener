@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { markTopicRead } from '@/lib/chatRead'
 import { consentRequiredResponse } from '@/lib/consentGate'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { topicId } → «прочитал тему до сейчас» (M9). Идемпотентно: у пары
 // (участник × тема) одна запись, повторный вызов двигает момент вперёд.
@@ -23,12 +24,11 @@ export const POST = async (req: Request): Promise<Response> => {
     const consentGate = await consentRequiredResponse(payload, user)
     if (consentGate) return consentGate
 
-    let topicId: unknown = null
-    try {
-      topicId = ((await req.json()) as { topicId?: unknown }).topicId
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts). Раньше тело читалось как
+    // `((await req.json()) as …).topicId`: тело `null` — ВАЛИДНЫЙ JSON, req.json()
+    // его не бросает, и разыменовывание падало TypeError'ом → 500 вместо 400.
+    const body = await readJsonBody(req)
+    const topicId = body.topicId
     if (typeof topicId !== 'number' || !Number.isInteger(topicId) || topicId <= 0) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }

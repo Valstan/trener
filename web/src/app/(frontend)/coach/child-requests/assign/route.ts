@@ -4,13 +4,16 @@ import { NextResponse } from 'next/server'
 
 import { isFullOwner, isParent } from '@/access/roles'
 import { relId } from '@/lib/relId'
+import { readJsonBody } from '@/lib/requestBody'
 
 export const POST = async (req: Request): Promise<Response> => {
   const payload = await getPayload({ config }); const { user } = await payload.auth({ headers: req.headers })
   // Только ЖИВОЙ владелец: назначение живого родителя живой заявке — не демо (D-029/#166).
   if (!user || !isFullOwner(user)) return NextResponse.json({ ok: false }, { status: 403 })
-  const body = await req.json().catch(() => null) as { requestId?: unknown; parentId?: unknown } | null
-  const requestId = Number(body?.requestId); const parentId = Number(body?.parentId)
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает 400 «плохой ввод».
+  const body = await readJsonBody(req)
+  const requestId = Number(body.requestId); const parentId = Number(body.parentId)
   if (!Number.isInteger(requestId) || requestId <= 0 || !Number.isInteger(parentId) || parentId <= 0) return NextResponse.json({ ok: false }, { status: 400 })
   try {
     // disableErrors: «нет такой заявки/родителя» — это null, а не исключение.

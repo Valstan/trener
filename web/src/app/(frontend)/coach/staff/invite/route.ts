@@ -9,6 +9,7 @@ import { createLoginToken } from '@/lib/auth/magicLink'
 import { groupCoachIds } from '@/lib/coaches'
 import { sendStaffInviteEmail } from '@/lib/email/magicLinkEmail'
 import { parseStaffInvite } from '@/lib/staffInvite'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { email, name, role, branchId?, groupIds? } → заводит сотрудника и шлёт ему
 // ссылку входа на email (п.5 аудита 30.07).
@@ -44,12 +45,9 @@ export const POST = async (req: Request): Promise<Response> => {
     const myBranch = adminBranchId(user)
     if (!owner && myBranch == null) return NextResponse.json({ ok: false }, { status: 403 })
 
-    let raw: unknown = null
-    try {
-      raw = await req.json()
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и разбор входа сам даёт 400 «плохой ввод».
+    const raw = await readJsonBody(req)
     const input = parseStaffInvite(raw)
     if (!input) return NextResponse.json({ ok: false, reason: 'input' }, { status: 400 })
 

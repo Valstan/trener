@@ -7,6 +7,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { isCoach, isOwner } from '@/access/roles'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { body } → ответ тренера в нитке чата M4. #015: тренер отвечает ТОЛЬКО на
 // вопросы своих групп (как /coach/question/[id]/status). Создание сообщения +
@@ -23,13 +24,11 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
     const questionId = Number(id)
     if (!Number.isInteger(questionId)) return NextResponse.json({ ok: false }, { status: 400 })
 
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const parsed = await readJsonBody(req)
     let body = ''
-    try {
-      const parsed = (await req.json()) as { body?: unknown }
-      if (typeof parsed?.body === 'string') body = parsed.body.trim().slice(0, 1000)
-    } catch {
-      // ниже 400
-    }
+    if (typeof parsed.body === 'string') body = parsed.body.trim().slice(0, 1000)
     if (!body) return NextResponse.json({ ok: false }, { status: 400 })
 
     // disableErrors: «нет такого вопроса» — null (штатный 404), а сбой базы —

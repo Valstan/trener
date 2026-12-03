@@ -6,17 +6,20 @@ import { isParent } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { isStaffUser } from '@/lib/authorRole'
 import { parentBranchIds } from '@/lib/paymentBranch'
+import { readJsonBody } from '@/lib/requestBody'
 
 export const POST = async (req: Request): Promise<Response> => {
   try {
     const payload = await getPayload({ config })
     const { user } = await payload.auth({ headers: req.headers })
     if (!user) return NextResponse.json({ ok: false }, { status: 401 })
-    const raw = (await req.json().catch(() => null)) as { threadId?: unknown; branchId?: unknown; body?: unknown } | null
-    const body = typeof raw?.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const raw = await readJsonBody(req)
+    const body = typeof raw.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
     if (!body) return NextResponse.json({ ok: false }, { status: 400 })
 
-    let threadId = Number(raw?.threadId)
+    let threadId = Number(raw.threadId)
     // disableErrors: «нет такой нити» ИЛИ «не твоя» — это null (штатный отказ), а
     // сбой базы — исключение: раньше `.catch(() => null)` делал все три случая
     // одинаковыми, и по журналу было не отличить отказ по делу от упавшей базы.
@@ -32,7 +35,7 @@ export const POST = async (req: Request): Promise<Response> => {
       : null
 
     if (isParent(user) && !thread) {
-      const branchId = Number(raw?.branchId)
+      const branchId = Number(raw.branchId)
       if (!Number.isInteger(branchId)) return NextResponse.json({ ok: false }, { status: 400 })
       // Филиалы родителя — тот же резолв, что у страницы parent/payment-chat
       // (lib/paymentBranch.ts): филиал группы ребёнка ?? собственный филиал ребёнка.

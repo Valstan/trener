@@ -8,6 +8,7 @@ import { canCreateTopic } from '@/lib/chatTopicScope'
 import { allowedChatTargets } from '@/access/chatScope'
 import { isFullOwner } from '@/access/roles'
 import { consentRequiredResponse } from '@/lib/consentGate'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { groupId, title } → новая тема в комнате группы (M9).
 //
@@ -26,12 +27,9 @@ export const POST = async (req: Request): Promise<Response> => {
     const consentGate = await consentRequiredResponse(payload, user)
     if (consentGate) return consentGate
 
-    let raw: unknown = null
-    try {
-      raw = await req.json()
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и разбор входа сам даёт 400 «плохой ввод».
+    const raw = await readJsonBody(req)
     const input = parseTopicCreate(raw)
     if (!input) return NextResponse.json({ ok: false }, { status: 400 })
 

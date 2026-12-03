@@ -3,14 +3,17 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isPending } from '@/access/roles'
+import { readJsonBody } from '@/lib/requestBody'
 
 export const POST = async (req: Request): Promise<Response> => {
   const payload = await getPayload({ config }); const { user } = await payload.auth({ headers: req.headers })
   if (!user || !isPending(user) || user.requestedRole !== 'child') return NextResponse.json({ ok: false }, { status: 403 })
-  const body = await req.json().catch(() => null) as Record<string, unknown> | null
-  const childName = typeof body?.childName === 'string' ? body.childName.trim().slice(0, 120) : ''
-  const parentName = typeof body?.parentName === 'string' ? body.parentName.trim().slice(0, 120) : ''
-  const dateOfBirth = typeof body?.dateOfBirth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dateOfBirth) ? body.dateOfBirth : ''
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает 400 «плохой ввод».
+  const body = await readJsonBody(req)
+  const childName = typeof body.childName === 'string' ? body.childName.trim().slice(0, 120) : ''
+  const parentName = typeof body.parentName === 'string' ? body.parentName.trim().slice(0, 120) : ''
+  const dateOfBirth = typeof body.dateOfBirth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dateOfBirth) ? body.dateOfBirth : ''
   if (!childName || !parentName || !dateOfBirth) return NextResponse.json({ ok: false }, { status: 400 })
   try {
     // Повторная подача после отклонения: account unique — отклонённую запись

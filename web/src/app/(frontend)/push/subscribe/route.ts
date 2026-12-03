@@ -2,6 +2,8 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
+import { readJsonBody } from '@/lib/requestBody'
+
 // POST { subscription: PushSubscriptionJSON, platform? } → сохранить web-push подписку
 // текущего пользователя (Devices). user берётся из сессии (не из клиента) — нельзя
 // подписать чужой аккаунт. Дедуп по endpoint (unique): повторная подписка того же
@@ -22,15 +24,11 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false, reason: 'demo' }, { status: 403 })
     }
 
-    let sub: SubJSON | undefined
-    let platform: string | undefined
-    try {
-      const body = (await req.json()) as { subscription?: SubJSON; platform?: string }
-      sub = body?.subscription
-      platform = typeof body?.platform === 'string' ? body.platform : undefined
-    } catch {
-      // ниже отдадим 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const body = await readJsonBody(req)
+    const sub = body.subscription as SubJSON | undefined
+    const platform = typeof body.platform === 'string' ? body.platform : undefined
 
     const endpoint = typeof sub?.endpoint === 'string' ? sub.endpoint : ''
     const p256dh = typeof sub?.keys?.p256dh === 'string' ? sub.keys.p256dh : ''

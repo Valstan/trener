@@ -5,14 +5,17 @@ import { NextResponse } from 'next/server'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { authorRoleOf } from '@/lib/authorRole'
 import { relId } from '@/lib/relId'
+import { readJsonBody } from '@/lib/requestBody'
 
 export const POST = async (req: Request): Promise<Response> => {
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: req.headers })
   if (!user) return NextResponse.json({ ok: false }, { status: 401 })
-  const raw = await req.json().catch(() => null) as { matchId?: unknown; body?: unknown } | null
-  const matchId = typeof raw?.matchId === 'number' && Number.isInteger(raw.matchId) ? raw.matchId : null
-  const body = typeof raw?.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает 400 «плохой ввод».
+  const raw = await readJsonBody(req)
+  const matchId = typeof raw.matchId === 'number' && Number.isInteger(raw.matchId) ? raw.matchId : null
+  const body = typeof raw.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
   if (!matchId || !body) return NextResponse.json({ ok: false }, { status: 400 })
   try {
     // disableErrors: «нет такого матча» или «не твой» — это null (404), а сбой базы —

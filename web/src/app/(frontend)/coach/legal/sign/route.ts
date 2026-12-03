@@ -6,6 +6,7 @@ import { adminBranchId, hasRole, isDemo, isFullOwner } from '@/access/roles'
 import { activeDocument, requisitesComplete } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
 import { clientMeta } from '@/lib/requestMeta'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { branchId } → подписание договора поручения от имени школы (D-016).
 // Гейты: владелец — любой филиал, админ — только свой; реквизиты оператора должны
@@ -28,8 +29,10 @@ export const POST = async (req: Request): Promise<Response> => {
       )
     }
 
-    const body = (await req.json().catch(() => null)) as { branchId?: unknown } | null
-    const branchId = Number(body?.branchId)
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const body = await readJsonBody(req)
+    const branchId = Number(body.branchId)
     if (!Number.isInteger(branchId) || branchId <= 0) return NextResponse.json({ ok: false }, { status: 400 })
 
     // Любой филиал — только ЖИВОЙ владелец; admin — свой. `isOwner` пропускал демо-владельца

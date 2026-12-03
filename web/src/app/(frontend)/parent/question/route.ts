@@ -7,6 +7,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { isParent } from '@/access/roles'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { groupId, body, sessionId? } → вопрос родителя тренеру (M3-PR11, суррогат чата).
 // #015: родитель спрашивает ТОЛЬКО по группе, где есть его ребёнок (проверяем владение).
@@ -23,17 +24,12 @@ export const POST = async (req: Request): Promise<Response> => {
     const consentGate = await consentRequiredResponse(payload, user)
     if (consentGate) return consentGate
 
-    let groupId: unknown
-    let body: unknown
-    let sessionId: unknown
-    try {
-      const parsed = (await req.json()) as { groupId?: unknown; body?: unknown; sessionId?: unknown }
-      groupId = parsed?.groupId
-      body = parsed?.body
-      sessionId = parsed?.sessionId
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const parsed = await readJsonBody(req)
+    const groupId = parsed.groupId
+    const body = parsed.body
+    const sessionId = parsed.sessionId
 
     const bodyStr = typeof body === 'string' ? body.trim() : ''
     if (typeof groupId !== 'number' || !bodyStr) {
