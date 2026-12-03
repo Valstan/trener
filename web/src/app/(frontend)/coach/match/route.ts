@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { isCoach, isOwner } from '@/access/roles'
+import { parseIdNumber } from '@/lib/clientInput'
 import { groupChildren } from '@/lib/groupChildren'
 import { isValidMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
@@ -31,7 +32,10 @@ export const POST = async (req: Request): Promise<Response> => {
     // вместо 400 «плохой ввод».
     const parsed = await readJsonBody(req)
 
-    const { groupId } = parsed
+    // Идентификатор группы — по канону (lib/clientInput.ts): положительное целое.
+    // Раньше стояла проверка только «typeof number»: id 0 доходил до базы и выглядел
+    // как «нет такой группы» (403), а не как «плохой ввод».
+    const groupId = parseIdNumber(parsed.groupId)
     const opponent = typeof parsed.opponent === 'string' ? parsed.opponent.trim() : ''
     const matchDate = typeof parsed.matchDate === 'string' ? parsed.matchDate : ''
     const homeAway = parsed.homeAway === 'away' ? 'away' : 'home'
@@ -43,7 +47,7 @@ export const POST = async (req: Request): Promise<Response> => {
     const scoreOpponent = hasScore ? Number(parsed.scoreOpponent) : null
 
     if (
-      typeof groupId !== 'number' ||
+      groupId == null ||
       !opponent ||
       !matchDate ||
       Number.isNaN(Date.parse(matchDate)) ||

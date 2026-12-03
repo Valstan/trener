@@ -45,3 +45,15 @@ export const formatRuDateTime = (iso: string | null | undefined): string => {
     ? ''
     : d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 }
+
+/**
+ * Название месяца с годом: «январь 2026 г.» — по строке «YYYY-MM».
+ *
+ * Отдельное правило от formatRuDate: показывается МЕСЯЦ, а не день. Раньше оно
+ * было написано инлайном в экране оплат бухгалтера — и там же жил разбор месяца из
+ * query-параметра (lib/clientInput.ts, parseMonthParam).
+ */
+export const formatMonthLabel = (month: string): string => {
+  const d = new Date(`${month}-01T00:00:00`)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
+}

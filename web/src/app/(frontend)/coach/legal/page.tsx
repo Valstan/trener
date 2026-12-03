@@ -6,6 +6,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { adminBranchId, hasRole, isOwner } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { activeDocument, renderLegalBody, requisitesComplete } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
 
@@ -36,9 +37,10 @@ const LegalPage = async ({ searchParams }: { searchParams: Promise<{ branch?: st
   })
 
   const { branch: branchParam } = await searchParams
-  const selectedId = Number(branchParam)
+  // Идентификатор филиала — по канону (lib/clientInput.ts): положительное целое.
+  const selectedId = parseIdParam(branchParam)
   const selected =
-    Number.isInteger(selectedId) && selectedId > 0
+    selectedId != null
       ? branches.docs.find((b) => b.id === selectedId)
       : branches.docs.length === 1
         ? branches.docs[0]

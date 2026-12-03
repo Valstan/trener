@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { isChild, isCoach, isOwner, isParent, isPending } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { resolveMatchViews } from '@/lib/matches'
 
 import { AppShell, CHILD_TABS, COACH_TABS, PARENT_TABS } from '../../components/AppShell'
@@ -15,8 +16,9 @@ export const dynamic = 'force-dynamic'
 
 const MatchPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
-  const matchId = Number(id)
-  if (!Number.isInteger(matchId) || matchId < 1) notFound()
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  const matchId = parseIdParam(id)
+  if (matchId == null) notFound()
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await nextHeaders() })
   if (!user) redirect('/login')

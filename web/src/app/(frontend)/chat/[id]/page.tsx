@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { isChild, isCoach, isOwner, isParent, isPending } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { formatRuDateTime } from '@/lib/formatDate'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
@@ -29,8 +30,9 @@ const fmtWhen = (iso: string | null | undefined): string => formatRuDateTime(iso
 
 const TopicPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
-  const topicId = Number(id)
-  if (!Number.isInteger(topicId) || topicId <= 0) notFound()
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  const topicId = parseIdParam(id)
+  if (topicId == null) notFound()
 
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await nextHeaders() })

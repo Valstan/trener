@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isFullOwner } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { adultApproveData, childTransition, type ChildRegStatus } from '@/lib/registrationFlow'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -27,10 +28,11 @@ export const POST = async (req: Request): Promise<Response> => {
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const body = await readJsonBody(req)
-    const id = Number(body.id)
+    // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+    const id = parseIdParam(body.id)
     const kind = body.kind
     const action = body.action
-    if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ ok: false }, { status: 400 })
+    if (id == null) return NextResponse.json({ ok: false }, { status: 400 })
 
     if (kind === 'adult') {
       // disableErrors: «нет такого заявителя» — null (штатный 404), а сбой базы —
@@ -47,8 +49,8 @@ export const POST = async (req: Request): Promise<Response> => {
       if (!target || !isApplicant) return NextResponse.json({ ok: false }, { status: 404 })
 
       if (action === 'approve') {
-        const branchId = Number(body.branchId)
-        const data = adultApproveData(target.requestedRole, Number.isInteger(branchId) && branchId > 0 ? branchId : null)
+        const branchId = parseIdParam(body.branchId)
+        const data = adultApproveData(target.requestedRole, branchId)
         if (!data) return NextResponse.json({ error: 'Выберите филиал' }, { status: 400 })
         await payload.update({ collection: 'users', id, data, overrideAccess: true })
         return NextResponse.json({ ok: true })

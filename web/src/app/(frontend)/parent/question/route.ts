@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { isParent } from '@/access/roles'
+import { parseIdNumber } from '@/lib/clientInput'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
@@ -27,12 +28,13 @@ export const POST = async (req: Request): Promise<Response> => {
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const parsed = await readJsonBody(req)
-    const groupId = parsed.groupId
+    // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
+    const groupId = parseIdNumber(parsed.groupId)
     const body = parsed.body
-    const sessionId = parsed.sessionId
+    const sessionId = parseIdNumber(parsed.sessionId)
 
     const bodyStr = typeof body === 'string' ? body.trim() : ''
-    if (typeof groupId !== 'number' || !bodyStr) {
+    if (groupId == null || !bodyStr) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 
@@ -52,7 +54,7 @@ export const POST = async (req: Request): Promise<Response> => {
     // базы — исключение: раньше `.catch(() => null)` тихо создавал вопрос БЕЗ
     // контекста сессии, и по журналу это не было видно.
     let sessionRel: number | undefined
-    if (typeof sessionId === 'number') {
+    if (sessionId != null) {
       const s = await payload.findByID({
         collection: 'training-sessions',
         id: sessionId,

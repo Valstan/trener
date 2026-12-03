@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { hasRole } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { coachCanSeeSession, loadCoverage } from '@/lib/coverage'
 
 // GET /coach/coverage?sessionId=N → живое обновление экрана coverage тренера.
@@ -31,8 +32,10 @@ export const GET = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 401 })
     }
 
-    const sessionId = Number(new URL(req.url).searchParams.get('sessionId'))
-    if (!Number.isInteger(sessionId) || sessionId <= 0) {
+    // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+    // Раньше стояло своё «Number(...) + isInteger»: строка «1e3» приводилась к id 1000.
+    const sessionId = parseIdParam(new URL(req.url).searchParams.get('sessionId'))
+    if (sessionId == null) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 

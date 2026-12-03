@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { hasRole, isDemo } from '@/access/roles'
+import { parseIdNumber } from '@/lib/clientInput'
 import type { ImportApplyRowInput } from '@/lib/import/importPlayers'
 import { applyImport, previewImport } from '@/lib/import/importPlayers'
 import { APPLY_ROW_LIMIT, MAX_IMPORT_TEXT_BYTES } from '@/lib/import/parsePlayersCsv'
@@ -47,10 +48,8 @@ export const POST = async (req: Request): Promise<Response> => {
     // TypeError'ом → 500 вместо 400 «плохой ввод».
     const body = await readJsonBody(req)
 
-    const branchId =
-      typeof body.branchId === 'number' && Number.isInteger(body.branchId) && body.branchId > 0
-        ? body.branchId
-        : null
+    // Филиал (необязательный) — по канону (lib/clientInput.ts): положительное целое.
+    const branchId = parseIdNumber(body.branchId)
 
     if (body.mode === 'preview') {
       const text = typeof body.text === 'string' ? body.text : ''

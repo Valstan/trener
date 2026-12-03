@@ -6,6 +6,7 @@ import React from 'react'
 
 import { adminBranchId, branchGroupIds, coachGroupIds, hasRole, isOwner } from '@/access/roles'
 import type { Group, User } from '@/payload-types'
+import { parseIdParam } from '@/lib/clientInput'
 import { readByIdOrNull } from '@/lib/dbRead'
 import { relId } from '@/lib/relId'
 
@@ -25,8 +26,9 @@ const CoachThreadPage = async ({ params }: { params: Promise<{ id: string }> }) 
   if (!hasRole(user, 'owner', 'admin', 'coach')) redirect('/') // admin филиала — полноправный staff (M5)
 
   const { id } = await params
-  const questionId = Number(id)
-  if (!Number.isInteger(questionId)) notFound()
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  const questionId = parseIdParam(id)
+  if (questionId == null) notFound()
 
   // disableErrors: «нет такого вопроса» — null (страница 404), а сбой базы —
   // исключение: раньше `.catch(() => null)` делал оба случая одинаковыми.

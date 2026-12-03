@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { dedupFill, findDuplicateChild, type ExistingChild } from '@/lib/playerDedup'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
@@ -35,8 +36,11 @@ export const POST = async (req: Request): Promise<Response> => {
   // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
   // объект, и маршрут сам отвечает 400 «плохой ввод».
   const body = await readJsonBody(req)
-  const requestId = Number(body.requestId)
-  if (!Number.isInteger(requestId) || typeof body.accept !== 'boolean') return NextResponse.json({ ok: false }, { status: 400 })
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  // Раньше стояла проверка только «isInteger»: id 0 проходил и заявка не находилась
+  // (404 «заявка не найдена») — клиентский мусор выглядел как «записи нет».
+  const requestId = parseIdParam(body.requestId)
+  if (requestId == null || typeof body.accept !== 'boolean') return NextResponse.json({ ok: false }, { status: 400 })
   const found = await payload.find({ collection: 'child-registrations', where: { and: [{ id: { equals: requestId } }, { proposedParent: { equals: user.id } }, { status: { equals: 'parent_review' } }] }, limit: 1, depth: 0, overrideAccess: true })
   const request = found.docs[0]
   if (!request) return NextResponse.json({ ok: false }, { status: 404 })

@@ -3,6 +3,7 @@
 // владелец придумывал его и передавал руками в мессенджере. Здесь вход тот же, что
 // у родителей: ссылка на email.
 
+import { parseIdNumber } from '@/lib/clientInput'
 import { looksLikeEmail } from '@/lib/emailAddress'
 
 export type StaffInviteInput = {
@@ -34,11 +35,11 @@ export const parseStaffInvite = (raw: unknown): StaffInviteInput | null => {
   const role = r.role === 'admin' ? 'admin' : r.role === 'coach' ? 'coach' : null
   if (!role) return null
 
-  const branchId =
-    typeof r.branchId === 'number' && Number.isInteger(r.branchId) && r.branchId > 0 ? r.branchId : null
+  // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
+  const branchId = parseIdNumber(r.branchId)
 
   const groupIds = Array.isArray(r.groupIds)
-    ? [...new Set(r.groupIds.filter((v): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0))]
+    ? [...new Set(r.groupIds.map((v) => parseIdNumber(v)).filter((v): v is number => v != null))]
     : []
 
   return { email, name, role, branchId, groupIds }

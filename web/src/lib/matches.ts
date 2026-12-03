@@ -1,6 +1,7 @@
 import type { BasePayload } from 'payload'
 
 import type { MatchView } from '@/app/(frontend)/components/MatchCard'
+import { parseIdParam } from './clientInput'
 import { relId } from './relId'
 
 // Минимальная форма match-дока (depth:0), которую отдаёт scoped-find на страницах.
@@ -128,7 +129,11 @@ export const parseMatchScorers = (raw: unknown, validPlayerIds: ReadonlySet<numb
   const out: Scorer[] = []
   for (const row of raw as (ScorerInput | null | undefined)[]) {
     if (typeof row !== 'object' || row === null) continue
-    const player = Number(row.playerId)
+    // Идентификатор ребёнка — по канону (lib/clientInput.ts). Раньше стояло
+    // `Number(row.playerId)`: `true` превращался в id 1, и ребёнок №1 мог получить
+    // гол, которого ему никто не забивал.
+    const player = parseIdParam(row.playerId)
+    if (player == null) continue
     const goals = Number(row.goals)
     if (!validPlayerIds.has(player)) continue
     if (!Number.isInteger(goals) || goals < MIN_SCORER_GOALS || goals > MAX_SCORER_GOALS) continue

@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { adminBranchId, hasRole, isDemo, isFullOwner } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { activeDocument, requisitesComplete } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
 import { clientMeta } from '@/lib/requestMeta'
@@ -32,8 +33,9 @@ export const POST = async (req: Request): Promise<Response> => {
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const body = await readJsonBody(req)
-    const branchId = Number(body.branchId)
-    if (!Number.isInteger(branchId) || branchId <= 0) return NextResponse.json({ ok: false }, { status: 400 })
+    // Идентификатор филиала — по канону (lib/clientInput.ts): положительное целое.
+    const branchId = parseIdParam(body.branchId)
+    if (branchId == null) return NextResponse.json({ ok: false }, { status: 400 })
 
     // Любой филиал — только ЖИВОЙ владелец; admin — свой. `isOwner` пропускал демо-владельца
     // (roles:['owner']) к подписи за чужой живой филиал — поддельная журнальная запись.

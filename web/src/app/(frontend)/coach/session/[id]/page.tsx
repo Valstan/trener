@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { hasRole } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { coachCanSeeSession, loadCoverage } from '@/lib/coverage'
 import { describeChange } from '@/lib/notifications/describe'
 
@@ -18,8 +19,11 @@ export const dynamic = 'force-dynamic'
 
 const CoachSessionPage = async ({ params }: { params: Promise<{ id: string }> }) => {
   const { id } = await params
-  const sessionId = Number(id)
-  if (!Number.isFinite(sessionId)) notFound()
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  // Раньше стояла проверка только «isFinite»: дробный id (1.5) и «1e3» (= 1000)
+  // проходили и уходили в базу — как настоящий id другой тренировки.
+  const sessionId = parseIdParam(id)
+  if (sessionId == null) notFound()
 
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await nextHeaders() })

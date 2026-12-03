@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { isParent } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
@@ -25,8 +26,11 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
     if (consentGate) return consentGate
 
     const { id } = await ctx.params
-    const questionId = Number(id)
-    if (!Number.isInteger(questionId)) return NextResponse.json({ ok: false }, { status: 400 })
+    // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+    // Раньше стояла проверка только «isInteger»: id 0 проходил и вопрос не находился
+    // (404 «вопрос не найден») — клиентский мусор выглядел как «записи нет».
+    const questionId = parseIdParam(id)
+    if (questionId == null) return NextResponse.json({ ok: false }, { status: 400 })
 
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».

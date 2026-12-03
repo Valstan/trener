@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { getPayload } from 'payload'
 import React from 'react'
 
+import { parseIdParam } from '@/lib/clientInput'
 import { CONSENT_POLICY_VERSION } from '@/lib/consent'
 import {
   branchPrivacyHref,
@@ -38,7 +39,8 @@ const Section = ({
 
 const PrivacyPage = async ({ searchParams }: { searchParams: Promise<{ branch?: string }> }) => {
   const payload = await getPayload({ config })
-  const requested = Number((await searchParams).branch)
+  // Идентификатор филиала — по канону (lib/clientInput.ts): положительное целое.
+  const requested = parseIdParam((await searchParams).branch)
   const branches = await payload.find({
     collection: 'branches',
     where: { active: { equals: true } },
@@ -48,9 +50,8 @@ const PrivacyPage = async ({ searchParams }: { searchParams: Promise<{ branch?: 
     pagination: false,
     overrideAccess: true,
   })
-  const branch = Number.isInteger(requested)
-    ? branches.docs.find((item) => item.id === requested)
-    : undefined
+  const branch =
+    requested != null ? branches.docs.find((item) => item.id === requested) : undefined
 
   if (!branch) {
     return (

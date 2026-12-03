@@ -8,8 +8,9 @@ import Link from 'next/link'
 import { isPending } from '@/access/roles'
 import { branchChildrenWhere } from '@/lib/branchChildren'
 import { isStaffUser } from '@/lib/authorRole'
+import { parseMonthParam } from '@/lib/clientInput'
 import { feeForGroup, formatFee } from '@/lib/fee'
-import { formatRuDate } from '@/lib/formatDate'
+import { formatMonthLabel, formatRuDate } from '@/lib/formatDate'
 import { loadOwnerBranch } from '@/lib/ownerBranch'
 import { collectedInMonth, debtSummary, monthOf } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
@@ -114,10 +115,13 @@ const CoachPaymentsPage = async ({ searchParams }: { searchParams: Promise<{ mon
   // Сводка: собрано за выбранный месяц (по дате записи — деньги через приложение
   // не ходят, отметку ставят в день оплаты) и задолженность по текущим статусам.
   const { month: monthParam, filter } = await searchParams
-  const month = /^\d{4}-\d{2}$/.test(monthParam ?? '') ? monthParam! : (monthOf(now.toISOString()) ?? '')
+  // Месяц — по канону (lib/clientInput.ts): «YYYY-MM» с номером 01..12. Раньше стояла
+  // проверка только по виду строки, и «2026-13» проходил: на экране появлялось
+  // «Invalid Date», а соседние месяцы в навигации уезжали на 2027 год.
+  const month = parseMonthParam(monthParam) ?? monthOf(now.toISOString()) ?? ''
   const collected = collectedInMonth(subs.docs, month)
   const debt = debtSummary(allRows)
-  const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
+  const monthLabel = formatMonthLabel(month)
   const shiftMonth = (delta: number): string => {
     const [y, m] = month.split('-').map(Number)
     const d = new Date(y, (m ?? 1) - 1 + delta, 1)

@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { feeForGroup } from '@/lib/fee'
 import { relId } from '@/lib/relId'
 import { AppShell, staffTabs } from '../../../components/AppShell'
@@ -18,7 +19,11 @@ const Page = async ({ params }: { params: Promise<{ id: string }> }) => {
   if (!user) redirect('/login'); if (isPending(user)) redirect('/pending')
   // Админ филиала — тоже бухгалтерия (scoped read ограничит его нитями филиала).
   if (!isOwner(user) && adminBranchId(user) == null) redirect('/home')
-  const id = Number((await params).id)
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  // Раньше проверки не было вовсе: `Number('abc')` = NaN уходил в findByID, и
+  // страница зависела от того, как база отреагирует на мусорный id.
+  const id = parseIdParam((await params).id)
+  if (id == null) notFound()
   // disableErrors: «нет такого диалога» (или он не ваш) — null (страница 404), а
   // сбой базы — исключение: раньше `.catch(() => null)` делал оба случая
   // одинаковыми, и бухгалтер при упавшей базе видел «страница не найдена».
