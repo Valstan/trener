@@ -2,6 +2,7 @@ import type { Payload } from 'payload'
 
 import type { User } from '@/payload-types'
 
+import { storedUserName } from '../authorName'
 import type { RadarClaims } from './oidc'
 import { generateRawToken } from './tokens'
 
@@ -91,7 +92,11 @@ export const findOrLinkRadarUser = async (
           authProvider: 'radar',
           externalId: claims.sub,
           // Имя из Радара — только если своего ещё нет (не затираем локальное).
-          ...(byEmailUser!.name ? {} : claims.name ? { name: claims.name } : {}),
+          // Граница имени — по канону (lib/authorName.ts): имя из внешнего профиля
+          // приходит своей строкой и без предела, а снимок имени автора — с
+          // границей 120: без обрезки здесь длинное имя тихо обрезалось в каждом
+          // сообщении (автор видел «отправлено», читатель — имя без хвоста).
+          ...(byEmailUser!.name ? {} : claims.name ? { name: storedUserName(claims.name) } : {}),
         },
         overrideAccess: true,
       })
@@ -110,7 +115,8 @@ export const findOrLinkRadarUser = async (
           status: 'pending',
           authProvider: 'radar',
           externalId: claims.sub,
-          ...(claims.name ? { name: claims.name } : {}),
+          // Граница имени — по канону (lib/authorName.ts), как и в ветке link-email.
+          ...(claims.name ? { name: storedUserName(claims.name) } : {}),
         },
         overrideAccess: true,
       })

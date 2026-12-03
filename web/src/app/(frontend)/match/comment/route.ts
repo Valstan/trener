@@ -3,9 +3,10 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
+import { authorNameOf } from '@/lib/authorName'
 import { authorRoleOf } from '@/lib/authorRole'
 import { parseIdNumber } from '@/lib/clientInput'
-import { MAX_COMMENT_BODY, MAX_USER_NAME, clipText, clientTextBadInput, parseClientText } from '@/lib/clientText'
+import { MAX_COMMENT_BODY, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -48,7 +49,8 @@ export const POST = async (req: Request): Promise<Response> => {
     const authorRole = authorRoleOf(user)
     if (!authorRole) return NextResponse.json({ ok: false }, { status: 403 })
     // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
-    await payload.create({ collection: 'match-comments', data: { match: match.id, group: relId(match.group)!, author: user.id, authorName: clipText(user.name || 'Участник', MAX_USER_NAME), authorRole, body: bodyText.value }, user, overrideAccess: true })
+    // Имя автора — по канону (lib/authorName.ts).
+    await payload.create({ collection: 'match-comments', data: { match: match.id, group: relId(match.group)!, author: user.id, authorName: authorNameOf(user, 'Участник'), authorRole, body: bodyText.value }, user, overrideAccess: true })
     return NextResponse.json({ ok: true })
   } catch (err) {
     // Публичная ошибка Payload (лимит демо D-029) — отдаём её текст и статус форме.

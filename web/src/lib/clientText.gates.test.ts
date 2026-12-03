@@ -84,6 +84,18 @@ const CANON_LIMITS: number[] = [
 ]
 
 /**
+ * Инлайновая копия границы ТЕКСТА в серверном разборе: длина строки сравнивается
+ * с ЧИСЛОМ, а не с именем из канона.
+ *
+ * Ловим только числа-границы канона: сравнение длины с другими числами (`length > 0`,
+ * `length > 3`, `length > 512` — длина пути перехода) к границам текста не относится
+ * и остаётся литералом.
+ */
+const INLINE_TEXT_LIMIT = new RegExp(
+  `\\.length\\s*(?:>=|>)\\s*(?:${[...new Set(CANON_LIMITS)].join('|')})\\b`,
+)
+
+/**
  * Коллекции, в которых ВСЕ поля с границей принадлежат канону.
  *
  * Список явный, а не «по значению»: в Branches/Groups/LegalDocuments есть поля
@@ -111,7 +123,6 @@ const CANON_COLLECTIONS = [
  */
 const CANON_CONSUMERS = [
   'app/(frontend)/account/child-account/route.ts',
-  'app/(frontend)/chat/message/route.ts',
   'app/(frontend)/coach/announcement/route.ts',
   'app/(frontend)/coach/match/route.ts',
   'app/(frontend)/coach/payment/route.ts',
@@ -122,9 +133,16 @@ const CANON_CONSUMERS = [
   'app/(frontend)/parent/question/[id]/reply/route.ts',
   'app/(frontend)/payment-chat/message/route.ts',
   'lib/chatInput.ts',
+  'lib/import/importPlayers.ts',
   'lib/import/parsePlayersCsv.ts',
   'lib/sessionInput.ts',
   'lib/staffInvite.ts',
+  // Маршрут сообщения в чат читал канон напрямую — из-за снимка имени автора
+  // (`clipText`, `MAX_USER_NAME`). Снимок имени теперь собирает канон
+  // «как зовут автора» (lib/authorName.ts), а тот — сам читает канон границ.
+  // Текст сообщения маршрут берёт из разбора входа (lib/chatInput.ts) — он в
+  // списке сам, и маршрут читает канон через него.
+  'lib/authorName.ts',
 ]
 
 const walk = (dir: string): string[] => {
@@ -194,6 +212,23 @@ describe('границы текста клиента — в одном мест�
           offenders.push(`${rel}: maxLength={${limit}}`)
         }
       }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('границы в серверных разборах объявлены именами из канона, а не литералами', () => {
+    // ЧЕТВЁРТЫЙ слой, которого гейт #1058 не видел: граница проверяется не только в
+    // коллекции (`maxLength`) и не только в клиентской форме (`maxLength={…}`), но и
+    // в серверном разборе входа — где её объявляли числом. Копия была одна:
+    // `name.length > 100` в разборе импорта детей (lib/import/importPlayers.ts) —
+    // то же число, что `MAX_PLAYER_NAME`, но своей строкой; разъехаться оно могло
+    // только молча (предпросмотр считал по одному числу, применение — по другому).
+    const offenders: string[] = []
+    for (const { rel, code } of sources()) {
+      if (rel === CANON_HOME) continue // сам канон — эталон
+      const stripped = stripComments(code)
+      const m = stripped.match(INLINE_TEXT_LIMIT)
+      if (m) offenders.push(`${rel}: граница литералом (${m[0].trim()})`)
     }
     expect(offenders).toEqual([])
   })

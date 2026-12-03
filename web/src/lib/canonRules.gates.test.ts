@@ -34,6 +34,7 @@ const GROUP_CHILDREN_HOME = 'lib/groupChildren.ts'
 const MATCHES_HOME = 'lib/matches.ts'
 const PUSH_OWNERS_HOME = 'lib/push/owners.ts'
 const AUTHOR_ROLE_HOME = 'lib/authorRole.ts'
+const AUTHOR_NAME_HOME = 'lib/authorName.ts'
 
 const walk = (dir: string): string[] => {
   const out: string[] = []
@@ -110,6 +111,16 @@ const AUTHOR_ROLE_CONSUMERS = [
   'app/(frontend)/payment-chat/message/route.ts',
   'app/(frontend)/chat/page.tsx',
   'app/(frontend)/coach/payments/page.tsx',
+]
+
+/**
+ * Места, которые ДОЛЖНЫ читать правило имени автора из канона: подпись автора в
+ * НЕИЗМЕНЯЕМОМ сообщении (снимок `authorName`).
+ */
+const AUTHOR_NAME_CONSUMERS = [
+  'app/(frontend)/chat/message/route.ts',
+  'app/(frontend)/match/comment/route.ts',
+  'app/(frontend)/payment-chat/message/route.ts',
 ]
 
 /**
@@ -650,5 +661,49 @@ describe('канон правил — в одном месте (ADR-0011)', () =
     expect(code, `${file}: правило роли автора читается не из канона`).toContain(
       '@/lib/authorRole',
     )
+  })
+
+  // Правило «как зовут автора» (промт КАРМАНА #1088) было написано в ТРЁХ
+  // маршрутах — своими словами. Копии разошлись по КРАЯМ имени (платёжный диалог
+  // обрезал, чат и комментарий к матчу — нет) и по ПУСТОМУ имени (имя из одних
+  // пробелов считалось именем: подписью автора становилась подпись из пробела).
+
+  it('правило «как зовут автора» определено ровно в одном месте — lib/authorName.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== AUTHOR_NAME_HOME)
+      .filter(({ code }) => /const\s+(authorNameOf|storedUserName)\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('инлайновой копии правила «как зовут автора» нет (снимок имени — своей строкой)', () => {
+    // Копия правила выглядела как `clipText(user.name || …, MAX_USER_NAME)`: снимок
+    // имени собирался в маршруте, а обрезка по границе — его собственным делом.
+    // Теперь обрезку делает канон, и вне его `clipText` не зовётся вовсе.
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== AUTHOR_NAME_HOME && rel !== 'lib/clientText.ts')
+      .filter(({ code }) => /clipText\s*\(/.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it.each(AUTHOR_NAME_CONSUMERS)('$file читает правило имени автора из канона', (file) => {
+    const code = stripComments(readFileSync(`${SRC}/${file}`, 'utf8'))
+    expect(code, `${file}: правило имени автора читается не из канона`).toContain(
+      '@/lib/authorName',
+    )
+    // Граница снимка — из канона границ; маршрут её больше не знает.
+    expect(code, `${file}: граница имени автора объявлена в маршруте, а не в каноне`).not.toContain(
+      'MAX_USER_NAME',
+    )
+  })
+
+  it('имя из внешнего профиля пишется в users.name по границе канона', () => {
+    // Имя из Радара/VK — строка ЧУЖАЯ. Без границы она попадала в users.name как
+    // есть, а снимок имени автора (граница 120) её тихо обрезал в каждом
+    // сообщении. Пишущий путь обязан брать границу из канона.
+    const code = stripComments(readFileSync(`${SRC}/lib/auth/radarLink.ts`, 'utf8'))
+    expect(code).toContain('storedUserName')
+    expect(code).not.toMatch(/name:\s*claims\.name\b/)
   })
 })

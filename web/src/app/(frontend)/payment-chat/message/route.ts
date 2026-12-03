@@ -4,12 +4,11 @@ import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
+import { authorNameOf } from '@/lib/authorName'
 import { isStaffUser } from '@/lib/authorRole'
 import { parseIdParam } from '@/lib/clientInput'
 import {
   MAX_PAYMENT_MESSAGE_BODY,
-  MAX_USER_NAME,
-  clipText,
   clientTextBadInput,
   parseClientText,
 } from '@/lib/clientText'
@@ -78,12 +77,9 @@ export const POST = async (req: Request): Promise<Response> => {
     const now = new Date().toISOString()
     // authorName: имя, а не email — email сотрудника попадал в НЕИЗМЕНЯЕМОЕ
     // сообщение, видимое родителю, у любого сотрудника без имени.
-    // Снимок обрезан по своей границе (lib/clientText.ts): users.name без границы,
-    // а снимок — с границей 120, и длинное имя роняло запись на валидации поля.
-    const authorName = clipText(
-      user.name?.trim() || (isStaff ? 'Бухгалтерия школы' : 'Родитель'),
-      MAX_USER_NAME,
-    )
+    // Имя автора — по канону (lib/authorName.ts): имя КАК ЕСТЬ, надпись у места
+    // своя, снимок обрезан по своей границе (lib/clientText.ts).
+    const authorName = authorNameOf(user, isStaff ? 'Бухгалтерия школы' : 'Родитель')
     await payload.create({ collection: 'payment-messages', data: { thread: thread.id, author: user.id, authorName, authorRole: isStaff ? 'staff' : 'parent', body: bodyText.value }, user, overrideAccess: true })
     await payload.update({ collection: 'payment-threads', id: thread.id, data: { lastMessageAt: now }, overrideAccess: true })
     return NextResponse.json({ ok: true, threadId: thread.id })
