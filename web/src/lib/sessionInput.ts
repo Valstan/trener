@@ -2,12 +2,17 @@
 // Create заводит planned-тренировку (не волна); patch правит дату/место/заметку или
 // отменяет — волну и diff дальше делает ядро M2 (trackSessionChange → fanOut).
 
-import { parseIdNumber } from '@/lib/clientInput'
+import { isRealClientDate, parseIdNumber } from '@/lib/clientInput'
 import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE, parseClientText } from '@/lib/clientText'
 
+// Разбор даты-времени тренировки — по канону (lib/clientInput.ts): дата должна
+// СУЩЕСТВОВАТЬ. Раньше стояла проверка только «разбирается ли Date.parse», а JS
+// разбирает «2026-02-30» (30 февраля) в 2 марта: тренер, поставивший тренировку
+// на несуществующую дату, молча получал тренировку на другую — и пуши родителям
+// уходили на неё. Теперь такой ввод — 400 «плохой ввод».
 const parseDate = (v: unknown): string | null => {
-  if (typeof v !== 'string' || !v || Number.isNaN(Date.parse(v))) return null
-  return new Date(v).toISOString()
+  if (!isRealClientDate(v)) return null
+  return new Date(v as string).toISOString()
 }
 
 // Текст из клиента — по канону (lib/clientText.ts). ГРАНИЦА одна на проект:

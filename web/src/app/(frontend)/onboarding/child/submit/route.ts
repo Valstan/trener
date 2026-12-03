@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isPending } from '@/access/roles'
+import { parseDateParam } from '@/lib/clientInput'
 import {
   MAX_CHILD_NAME,
   MAX_PARENT_NAME,
@@ -30,7 +31,11 @@ export const POST = async (req: Request): Promise<Response> => {
   }
   const childName = childNameText.value
   const parentName = parentNameText.value
-  const dateOfBirth = typeof body.dateOfBirth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dateOfBirth) ? body.dateOfBirth : ''
+  // Дата рождения — по канону (lib/clientInput.ts): строгая форма «YYYY-MM-DD» И
+  // календарная реальность. Раньше стоял только regex формы, а «2026-02-30» (30
+  // февраля) проходил: Payload такую дату не отвергает, и маршрут отвечал 409
+  // «конфликт» вместо 400 «плохой ввод».
+  const dateOfBirth = parseDateParam(body.dateOfBirth)
   if (!dateOfBirth) return NextResponse.json({ ok: false }, { status: 400 })
   try {
     // Повторная подача после отклонения: account unique — отклонённую запись

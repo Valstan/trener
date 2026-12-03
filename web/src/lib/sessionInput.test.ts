@@ -65,6 +65,18 @@ describe('parseSessionCreate', () => {
     expect(parseSessionCreate({ ...valid, note: 'x'.repeat(501) })).toBeNull()
     expect(parseSessionCreate({ ...valid, location: 'x'.repeat(201) })).toBeNull()
   })
+
+  it('несуществующая календарная дата — 400, а не тихая подмена на соседний месяц', () => {
+    // ПРОМТ КАРМАНА #1107: «2026-02-30» (30 февраля) разбирается в 2 марта, и
+    // тренер молча получал тренировку на другую дату — пуши родителям уходили
+    // на неё. Теперь такой ввод — «плохой ввод».
+    expect(parseSessionCreate({ groupId: 1, startDate: '2026-02-30T10:00' })).toBeNull()
+    expect(parseSessionCreate({ groupId: 1, startDate: '2026-02-29T10:00' })).toBeNull()
+    expect(parseSessionCreate({ groupId: 1, startDate: '2026-04-31T10:00' })).toBeNull()
+    // Реальные даты — как прежде.
+    expect(parseSessionCreate({ groupId: 1, startDate: '2024-02-29T10:00' })).not.toBeNull()
+    expect(parseSessionCreate({ groupId: 1, startDate: '2026-07-20T10:00' })).not.toBeNull()
+  })
 })
 
 describe('parseSessionPatch', () => {

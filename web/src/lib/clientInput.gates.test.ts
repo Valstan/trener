@@ -84,6 +84,51 @@ const serverSources = (): { rel: string; code: string }[] =>
  */
 const isIdLike = (name: string): boolean => name === 'id' || /[a-z0-9]Id$/.test(name)
 
+/**
+ * Свой разбор даты из клиентского ввода — инлайновая копия правила.
+ *
+ * Правило «пришла ли календарная дата» было написано в ПЯТИ местах:
+ *   • app/(frontend)/onboarding/child/submit/route.ts — литеральный regex
+ *     «^\d{4}-\d{2}-\d{2}» (только форма, без календарной реальности);
+ *   • app/(frontend)/account/child-account/route.ts — тот же regex, второй раз;
+ *   • app/(frontend)/coach/match/route.ts — «Number.isNaN(Date.parse(…))»;
+ *   • lib/sessionInput.ts — «Date.parse(…)» + «new Date(…).toISOString()»;
+ *   • app/(frontend)/coach/payment/route.ts — «Number.isNaN(new Date(…).getTime())».
+ *
+ * Копии разошлись по ГЛАВНОМУ — по тому, проверяется ли СУЩЕСТВОВАНИЕ даты:
+ * «2026-02-30» (30 февраля) JS разбирает в 2 марта, а Payload (проверка поля
+ * типа date — `!isNaN(Date.parse(value))`) такую дату не отвергает. Итог:
+ * дата рождения ребёнка доходила до БД и давала 409 «конфликт» вместо 400
+ * «плохой ввод», а тренировка на 30 февраля молча создавалась на 2 марта.
+ */
+const INLINE_DATE_CHECKS: { re: RegExp; why: string }[] = [
+  // Литеральный regex календарной даты («^\d{4}-\d{2}-\d{2}»).
+  { re: /\^\\d\{4\}-\\d\{2\}-\\d\{2\}/, why: 'regex календарной даты' },
+  // Инлайновая проверка «дата разбирается»: Number.isNaN(Date.parse(…)) и
+  // Number.isNaN(new Date(…).getTime()). Только ВСТРОЕННАЯ форма: разбор
+  // сохранённой даты (Date.parse в отдельную переменную — lib/chatRead.ts,
+  // lib/rsvp.ts, lib/paymentInput.ts) — это другое правило, клиентского ввода оно
+  // не касается.
+  {
+    re: /Number\.isNaN\(\s*(?:Date\.parse\(|new Date\()/,
+    why: 'инлайновая проверка «дата разбирается»',
+  },
+]
+
+/**
+ * Файлы, которые ОБЯЗАНЫ читать правило разбора даты из канона.
+ *
+ * Список явный: «где-то в проекте» — это не проверка. Владелец, который завёл
+ * новый путь записи даты, должен прочитать канон, а не скопировать regex.
+ */
+const DATE_CANON_CONSUMERS = [
+  'app/(frontend)/account/child-account/route.ts',
+  'app/(frontend)/coach/match/route.ts',
+  'app/(frontend)/coach/payment/route.ts',
+  'app/(frontend)/onboarding/child/submit/route.ts',
+  'lib/sessionInput.ts',
+]
+
 describe('правило разбора клиентского ввода — в одном месте (ADR-0011)', () => {
   it('инлайновой копии правила нет: идентификатор не приводится к числу на месте', () => {
     const offenders: string[] = []
@@ -126,6 +171,49 @@ describe('правило разбора клиентского ввода — в
     // Неявное приведение JS к числу внутри канона не применяется: строка обязана
     // быть ИЗ ЦИФР (иначе '  ' и '1e3' снова стали бы идентификаторами).
     expect(code).toMatch(/DIGITS_ONLY/)
+  })
+
+  it('канон жив: календарная дата — форма И существование', () => {
+    const code = readFileSync(join(SRC, 'lib', 'clientInput.ts'), 'utf8')
+    expect(code).toMatch(/export const parseDateParam/)
+    expect(code).toMatch(/export const isRealClientDate/)
+    // Признак канона: правило «дата существует» — сверка с обратным переходом
+    // (getUTCDate/getUTCMonth/getUTCFullYear), а не только «Date.parse не NaN».
+    expect(code).toMatch(/getUTCFullYear/)
+    expect(code).toMatch(/getUTCMonth/)
+    expect(code).toMatch(/getUTCDate/)
+  })
+
+  it('инлайновой копии правила разбора даты нет (свой regex или свой Date.parse)', () => {
+    // Приёмка мутационная: вернуть в любой серверный файл свой regex даты или
+    // свою проверку «Date.parse не NaN» — этот тест обязан покраснеть.
+    const offenders: string[] = []
+    for (const { rel, code } of serverSources()) {
+      if (rel === CANON_HOME) continue // сам канон — эталон
+      const stripped = stripComments(code)
+      for (const { re, why } of INLINE_DATE_CHECKS) {
+        if (re.test(stripped)) offenders.push(`${rel}: ${why}`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it.each(DATE_CANON_CONSUMERS)('$file читает правило разбора даты из канона', (file) => {
+    const code = readFileSync(`${SRC}/${file}`, 'utf8')
+    expect(
+      code,
+      `${file}: правило разбора даты читается не из канона (lib/clientInput)`,
+    ).toMatch(/parseDateParam|isRealClientDate/)
+  })
+
+  it('правило разбора даты читают все известные потребители', () => {
+    // Страховка от «канон есть, а читает его пол-проекта»: новый путь записи
+    // даты обязан прийти в канон.
+    const consumers = serverSources()
+      .filter(({ rel }) => rel !== CANON_HOME)
+      .filter(({ code }) => /parseDateParam|isRealClientDate/.test(code))
+      .map(({ rel }) => rel)
+    for (const expected of DATE_CANON_CONSUMERS) expect(consumers).toContain(expected)
   })
 
   it('канон читают потребители, и их достаточно много', () => {
