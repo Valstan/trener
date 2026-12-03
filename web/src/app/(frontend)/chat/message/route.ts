@@ -8,6 +8,7 @@ import { parseMessageCreate } from '@/lib/chatInput'
 import { markTopicRead } from '@/lib/chatRead'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { topicId, body } → реплика в тему (M9). Писать может любой участник группы,
 // включая родителя, поэтому create в коллекции закрыт наглухо, а участие проверяется
@@ -24,12 +25,9 @@ export const POST = async (req: Request): Promise<Response> => {
     const consentGate = await consentRequiredResponse(payload, user)
     if (consentGate) return consentGate
 
-    let raw: unknown = null
-    try {
-      raw = await req.json()
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и разбор входа сам даёт 400 «плохой ввод».
+    const raw = await readJsonBody(req)
     const input = parseMessageCreate(raw)
     if (!input) return NextResponse.json({ ok: false }, { status: 400 })
 

@@ -10,6 +10,7 @@ import { buildSessionsCreatedMessage } from '@/lib/push/message'
 import { pushToUsers } from '@/lib/push/fanout'
 import { MAX_OCCURRENCES } from '@/lib/repeatSchedule'
 import { parseSessionBatch, parseSessionCreate, parseSessionPatch, SESSION_RANGE_ERROR } from '@/lib/sessionInput'
+import { readJsonBody } from '@/lib/requestBody'
 
 // Фронтовый composer расписания (дорожная карта после #64): тренер заводит/правит/
 // отменяет тренировки без Payload-админки.
@@ -30,12 +31,9 @@ export const POST = async (req: Request): Promise<Response> => {
     const { user } = await payload.auth({ headers: req.headers })
     if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
 
-    let raw: unknown = null
-    try {
-      raw = await req.json()
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и разбор входа сам даёт 400 «плохой ввод».
+    const raw = await readJsonBody(req)
     // Форма с повторами шлёт `occurrences[]`; одиночное создание — прежний контракт.
     const hasOccurrences =
       typeof raw === 'object' && raw !== null && Array.isArray((raw as Record<string, unknown>).occurrences)
@@ -105,12 +103,9 @@ export const PATCH = async (req: Request): Promise<Response> => {
     const { user } = await payload.auth({ headers: req.headers })
     if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
 
-    let raw: unknown = null
-    try {
-      raw = await req.json()
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и разбор входа сам даёт 400 «плохой ввод».
+    const raw = await readJsonBody(req)
     const input = parseSessionPatch(raw)
     if (!input) return NextResponse.json({ ok: false }, { status: 400 })
 

@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
 import { relId } from '@/lib/relId'
+import { readJsonBody } from '@/lib/requestBody'
 
 const LOGIN_RE = /^[a-z0-9._-]{3,32}$/
 
@@ -13,12 +14,14 @@ export const POST = async (req: Request): Promise<Response> => {
   const { user } = await payload.auth({ headers: await nextHeaders() })
   if (!user || !isParent(user)) return NextResponse.json({ ok: false }, { status: 403 })
 
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null
-  const playerId = Number(body?.playerId)
-  const name = typeof body?.name === 'string' ? body.name.trim() : ''
-  const login = typeof body?.login === 'string' ? body.login.trim().toLowerCase() : ''
-  const password = typeof body?.password === 'string' ? body.password : ''
-  const dateOfBirth = typeof body?.dateOfBirth === 'string' ? body.dateOfBirth : ''
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает 400 «плохой ввод».
+  const body = await readJsonBody(req)
+  const playerId = Number(body.playerId)
+  const name = typeof body.name === 'string' ? body.name.trim() : ''
+  const login = typeof body.login === 'string' ? body.login.trim().toLowerCase() : ''
+  const password = typeof body.password === 'string' ? body.password : ''
+  const dateOfBirth = typeof body.dateOfBirth === 'string' ? body.dateOfBirth : ''
   if (!Number.isInteger(playerId) || !name || !LOGIN_RE.test(login) || password.length < 8 || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
     return NextResponse.json({ ok: false }, { status: 400 })
   }

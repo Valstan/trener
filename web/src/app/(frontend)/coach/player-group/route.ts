@@ -5,14 +5,17 @@ import { NextResponse } from 'next/server'
 
 import { adminBranchId, coachGroupIds, isCoach, isFullOwner } from '@/access/roles'
 import { relId } from '@/lib/relId'
+import { readJsonBody } from '@/lib/requestBody'
 
 export const PATCH = async (req: Request): Promise<Response> => {
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await nextHeaders() })
   if (!user) return NextResponse.json({ ok: false }, { status: 401 })
-  const body = (await req.json().catch(() => null)) as { playerId?: unknown; groupId?: unknown } | null
-  const playerId = Number(body?.playerId)
-  const groupId = Number(body?.groupId)
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает 400 «плохой ввод».
+  const body = await readJsonBody(req)
+  const playerId = Number(body.playerId)
+  const groupId = Number(body.groupId)
   // id 0 — не строка (Number('') и Number(null) дают 0, а 0 проходит проверку
   // «целое»): такой запрос — мусорный ввод, а не «перевести ребёнка №0».
   if (!Number.isInteger(playerId) || playerId <= 0 || !Number.isInteger(groupId) || groupId <= 0) {

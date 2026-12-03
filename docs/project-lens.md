@@ -28,7 +28,9 @@
 «сбой базы не выглядит как «не найдено»», §4.4 — `access/readScope.ts`; правка по
 промту КАРМАНА #871: §4.2 — правило «сбой чтения записи в серверном коде не теряется»,
 §4.4 — `dbRead.ts`; правка по промту КАРМАНА #891: §4.2 — канон «дети филиала» и
-правило «граница записи оплаты — fail-closed», §4.4 — `branchChildren.ts`).
+правило «граница записи оплаты — fail-closed», §4.4 — `branchChildren.ts`;
+правка по промту КАРМАНА #932: §4.2 — правило «тело JSON-запроса — одно место»,
+§4.4 — `requestBody.ts`).
 
 ---
 
@@ -291,6 +293,22 @@ Walker `lib/silentErrors.gates.test.ts` собирал только файлы `
 `lib/silentErrors.gates.test.ts` (краснеет и на `.catch(() => null)`, и на
 `.catch(() => undefined)` у чтения записи в любом серверном файле).
 
+Правило **«тело JSON-запроса — одно место»** (промт КАРМАНА #932): правило «прочитать
+тело запроса» было написано в **38 маршрутах** и в **трёх формах** — своими словами в
+каждом: `try { const body = (await req.json()) as … } catch { /* ниже 400 */ }`,
+`const body = (await req.json().catch(() => null)) as … | null` и
+`let raw: unknown = null; try { raw = await req.json() } catch {}`. Копии разошлись
+по ГЛАВНОМУ. Тело `null` — **валидный JSON**: `JSON.parse('null')` не бросает
+исключение, а возвращает null. Пять маршрутов разыменовывали разобранное тело без
+проверки (`chat/read`, `coach/match`, `coach/match/result`, `coach/payment`,
+`coach/import/run`) — и на таком теле падали TypeError'ом: клиент получал **500**
+(с записью в журнал) вместо **400 «плохой ввод»**. Теперь правило одно —
+`lib/requestBody.ts` (`readJsonBody`): битое тело и тело, которое не объект, —
+пустой объект; маршрут получает объект и разыменовывает его безопасно. Канон НЕ
+разбирает поля (у маршрутов разные формы и лимиты) — он отвечает ровно за одно:
+«тело — объект с полями». Гейт `lib/requestBody.gates.test.ts` краснеет на
+возврат своего `req.json()` в любом маршруте и на сломах канона.
+
 Правило **«удалить связанные записи по полю связи»**: одно место
 (`hooks/cleanupRelations.ts`), два явных режима — best-effort (ошибка в лог,
 работа продолжается) и строгий (ошибка пробрасывается: неполная чистка оставила
@@ -414,6 +432,7 @@ depth: 0), и читают его все потребители; откат пр
 | `metrika.ts`, `rateLimit.ts`, `securityHeaders.ts`, `pwa.ts`, `timingSafeEqualStr.ts`, `secretsBootstrap.ts`, `gracefulShutdown.ts`, `site.ts`, `relId.ts`, `requestMeta.ts`, `safeRevalidate.ts`, `apiErrorResponse.ts`, `structuredData.ts` | обвязка: метрика, лимиты, заголовки, PWA, крипто, секреты, завершение, SEO |
 | `serverBase.ts`, `emailAddress.ts`, `formatDate.ts` | мелкие каноны: база сервера для ссылок (письма, join-ссылки), «похоже на адрес почты», формат даты в интерфейсе |
 | `dbRead.ts` | канон «прочитать запись и не потерять причину сбоя» (`readByIdOrNull`): «записи нет» — тихий null, сбой базы — причина в журнале; читают `coaches`, `chatRecipients`, `playerBranch`, `push/owners`, `push/send`, `auth/invite`, `fanOutPaymentMessage` |
+| `requestBody.ts` | канон «прочитать тело JSON-запроса» (`readJsonBody`): битое тело и тело, которое не объект, — пустой объект; читают все 38 маршрутов, которые принимают тело |
 
 ### 4.5 Поверхности — `web/src/app/`
 

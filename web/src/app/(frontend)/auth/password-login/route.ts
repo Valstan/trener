@@ -6,6 +6,7 @@ import { generatePayloadCookie } from 'payload/shared'
 import type { User } from '@/payload-types'
 import { homePathForUser } from '@/lib/auth/home'
 import { isEmailIdentifier } from '@/lib/emailAddress'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { email, password } → вход по паролю (аддитивно к magic-link/SSO). Проверку
 // пароля делает payload.login (локальная стратегия, bcrypt); при успехе ставим ту же
@@ -18,15 +19,13 @@ import { isEmailIdentifier } from '@/lib/emailAddress'
 export const dynamic = 'force-dynamic'
 
 export const POST = async (req: Request): Promise<Response> => {
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает 400 «плохой ввод».
+  const body = await readJsonBody(req)
   let identifier = ''
   let password = ''
-  try {
-    const body = (await req.json()) as { email?: unknown; password?: unknown }
-    if (typeof body?.email === 'string') identifier = body.email.trim().toLowerCase()
-    if (typeof body?.password === 'string') password = body.password
-  } catch {
-    // ниже 400
-  }
+  if (typeof body.email === 'string') identifier = body.email.trim().toLowerCase()
+  if (typeof body.password === 'string') password = body.password
 
   if (!identifier || !password) {
     return NextResponse.json({ ok: false }, { status: 400 })

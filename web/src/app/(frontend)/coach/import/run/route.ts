@@ -6,6 +6,7 @@ import { hasRole, isDemo } from '@/access/roles'
 import type { ImportApplyRowInput } from '@/lib/import/importPlayers'
 import { applyImport, previewImport } from '@/lib/import/importPlayers'
 import { APPLY_ROW_LIMIT, MAX_IMPORT_TEXT_BYTES } from '@/lib/import/parsePlayersCsv'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST — массовый импорт детей (п.6 аудита), два режима одним входом:
 //   { mode: 'preview', text, branchId? }            — dry-run, ничего не пишет;
@@ -40,12 +41,11 @@ export const POST = async (req: Request): Promise<Response> => {
       )
     }
 
-    let body: Record<string, unknown> = {}
-    try {
-      body = (await req.json()) as Record<string, unknown>
-    } catch {
-      // ниже 400 input
-    }
+    // Тело — через канон (lib/requestBody.ts). Раньше тело читалось как
+    // `body = (await req.json()) as Record<string, unknown>`: тело `null` —
+    // ВАЛИДНЫЙ JSON, req.json() его не бросает, и `body.branchId` падал
+    // TypeError'ом → 500 вместо 400 «плохой ввод».
+    const body = await readJsonBody(req)
 
     const branchId =
       typeof body.branchId === 'number' && Number.isInteger(body.branchId) && body.branchId > 0

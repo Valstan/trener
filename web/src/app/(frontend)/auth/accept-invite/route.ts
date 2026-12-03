@@ -6,6 +6,7 @@ import { createInviteAcceptToken, peekInviteToken } from '@/lib/auth/invite'
 import { sendInviteAcceptEmail } from '@/lib/email/magicLinkEmail'
 import { looksLikeEmail } from '@/lib/emailAddress'
 import { rateLimit } from '@/lib/rateLimit'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { token (join), email } → если join-токен валиден, шлём родителю письмо со
 // ссылкой подтверждения. Ответ всегда нейтрально-одинаков (как у request-login):
@@ -19,15 +20,13 @@ export const POST = async (req: Request): Promise<Response> => {
   if (!rateLimit(req, { name: 'auth:accept-invite', limit: 5, windowMs: 60 * 60_000 })) {
     return NextResponse.json({ ok: true }, { status: 429 })
   }
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает как невалидный ввод.
+  const body = await readJsonBody(req)
   let token = ''
   let email = ''
-  try {
-    const body = (await req.json()) as { token?: unknown; email?: unknown }
-    if (typeof body?.token === 'string') token = body.token
-    if (typeof body?.email === 'string') email = body.email
-  } catch {
-    // обработаем как невалидный ввод ниже
-  }
+  if (typeof body.token === 'string') token = body.token
+  if (typeof body.email === 'string') email = body.email
 
   const generic = NextResponse.json({ ok: true })
   // Канон «похоже на адрес» (lib/emailAddress.ts). Раньше здесь стояла встроенная

@@ -7,6 +7,7 @@ import { groupChildren } from '@/lib/groupChildren'
 import { isValidMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { matchId, scoreOur, scoreOpponent, scorers: [{ playerId, goals }] } → внести
 // результат существующего матча (обычно будущего из расписания, п.10 аудита; повторный
@@ -20,12 +21,11 @@ export const POST = async (req: Request): Promise<Response> => {
     const { user } = await payload.auth({ headers: req.headers })
     if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
 
-    let parsed: { matchId?: unknown; scoreOur?: unknown; scoreOpponent?: unknown; scorers?: unknown } = {}
-    try {
-      parsed = (await req.json()) as typeof parsed
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts). Раньше тело читалось как
+    // `parsed = (await req.json()) as …`: тело `null` — ВАЛИДНЫЙ JSON, req.json()
+    // его не бросает, и `const { matchId } = parsed` падал TypeError'ом → 500
+    // вместо 400 «плохой ввод».
+    const parsed = await readJsonBody(req)
 
     const { matchId } = parsed
     const scoreOur = Number(parsed.scoreOur)

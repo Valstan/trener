@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 
 import { isFullOwner } from '@/access/roles'
 import { BRANCH_CTX_COOKIE } from '@/lib/branchContext'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { branchId: number | null } → выбор контекста филиала владельцем (M5 PR-D).
 // null/невалидное = сброс («все филиалы»). Только owner: у остальных ролей скоуп
@@ -18,12 +19,10 @@ export const POST = async (req: Request): Promise<Response> => {
     // см. lib/ownerBranch); для демо инертна. Приводим к isFullOwner для единообразия.
     if (!user || !isFullOwner(user)) return NextResponse.json({ ok: false }, { status: 401 })
 
-    let branchId: unknown
-    try {
-      branchId = ((await req.json()) as { branchId?: unknown })?.branchId
-    } catch {
-      // сброс ниже
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает как «сброс контекста».
+    const body = await readJsonBody(req)
+    const branchId = body.branchId
 
     const res = NextResponse.json({ ok: true })
     if (typeof branchId === 'number' && Number.isInteger(branchId) && branchId > 0) {

@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isDemo } from '@/access/roles'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { password } → задать/сменить пароль текущего пользователя. Требует живой сессии
 // (личность доказана cookie) — текущий пароль не спрашиваем: сам факт валидной сессии
@@ -24,13 +25,11 @@ export const POST = async (req: Request): Promise<Response> => {
     // можно было заменить, а войти потом с /auth/password-login из любой точки.
     if (isDemo(user)) return NextResponse.json({ ok: false }, { status: 403 })
 
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const body = await readJsonBody(req)
     let password = ''
-    try {
-      const body = (await req.json()) as { password?: unknown }
-      if (typeof body?.password === 'string') password = body.password
-    } catch {
-      // ниже 400
-    }
+    if (typeof body.password === 'string') password = body.password
 
     if (password.length < MIN_PASSWORD) {
       return NextResponse.json({ ok: false, reason: 'weak' }, { status: 400 })

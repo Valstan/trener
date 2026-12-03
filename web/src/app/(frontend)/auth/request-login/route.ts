@@ -6,6 +6,7 @@ import { createLoginToken } from '@/lib/auth/magicLink'
 import { sendLoginEmail } from '@/lib/email/magicLinkEmail'
 import { looksLikeEmail } from '@/lib/emailAddress'
 import { rateLimit } from '@/lib/rateLimit'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { email } → если такой пользователь существует, отправляем письмо со ссылкой
 // входа. Ответ ВСЕГДА одинаковый (ok), независимо от существования email — иначе по
@@ -21,13 +22,11 @@ export const POST = async (req: Request): Promise<Response> => {
     return NextResponse.json({ ok: true }, { status: 429 })
   }
 
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут отдаёт тот же generic-ответ, что и на пустой адрес.
+  const body = await readJsonBody(req)
   let email = ''
-  try {
-    const body = (await req.json()) as { email?: unknown }
-    if (typeof body?.email === 'string') email = body.email
-  } catch {
-    // некорректное тело — отдадим тот же generic-ответ ниже
-  }
+  if (typeof body.email === 'string') email = body.email
 
   const generic = NextResponse.json({ ok: true })
   // Канон «похоже на адрес» (lib/emailAddress.ts). Раньше здесь стояла встроенная

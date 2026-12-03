@@ -7,6 +7,7 @@ import { createInviteToken } from '@/lib/auth/invite'
 import { branchCanAcceptConsents } from '@/lib/legal'
 import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { serverBase } from '@/lib/serverBase'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { playerId } → join-ссылка для приглашения родителя. Только персонал, и тренер —
 // только для детей СВОИХ групп: проверяем не флагом роли, а попыткой прочитать Player
@@ -15,14 +16,12 @@ import { serverBase } from '@/lib/serverBase'
 export const dynamic = 'force-dynamic'
 
 export const POST = async (req: Request): Promise<Response> => {
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает 400 «плохой ввод».
+  const body = await readJsonBody(req)
   let playerId: number | string = ''
-  try {
-    const body = (await req.json()) as { playerId?: unknown }
-    if (typeof body?.playerId === 'string' || typeof body?.playerId === 'number') {
-      playerId = body.playerId
-    }
-  } catch {
-    // пустой id обработаем ниже
+  if (typeof body.playerId === 'string' || typeof body.playerId === 'number') {
+    playerId = body.playerId
   }
   if (playerId === '' || playerId === undefined || playerId === null) {
     return NextResponse.json({ ok: false }, { status: 400 })

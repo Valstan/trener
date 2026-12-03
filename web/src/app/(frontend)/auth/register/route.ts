@@ -7,6 +7,7 @@ import { generateRawToken } from '@/lib/auth/tokens'
 import { sendLoginEmail } from '@/lib/email/magicLinkEmail'
 import { looksLikeEmail } from '@/lib/emailAddress'
 import { rateLimit } from '@/lib/rateLimit'
+import { readJsonBody } from '@/lib/requestBody'
 
 export const POST = async (req: Request): Promise<Response> => {
   // Аудит #057 (вектор a): саморегистрация без лимита = письма на произвольные адреса
@@ -14,8 +15,10 @@ export const POST = async (req: Request): Promise<Response> => {
   if (!rateLimit(req, { name: 'auth:register', limit: 3, windowMs: 60 * 60_000 })) {
     return NextResponse.json({ ok: true }, { status: 429 })
   }
-  const body = await req.json().catch(() => null) as { email?: unknown } | null
-  const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут отдаёт тот же generic-ответ, что и на пустой адрес.
+  const body = await readJsonBody(req)
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : ''
   const generic = NextResponse.json({ ok: true })
   if (!looksLikeEmail(email)) return generic
   try {

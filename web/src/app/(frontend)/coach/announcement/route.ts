@@ -6,6 +6,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { adminBranchId, isCoach, isFullOwner, isOwner } from '@/access/roles'
 import { staffCanManageGroup } from '@/lib/groupScope'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { groupId, title, body, triggersPush? } → объявление тренера группе (M3-PR10).
 // #015: тренер шлёт ТОЛЬКО в свои группы (проверяем владение: группа.coaches ∋ user).
@@ -20,33 +21,16 @@ export const POST = async (req: Request): Promise<Response> => {
     const { user } = await payload.auth({ headers: req.headers })
     if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
 
-    let groupId: unknown
-    let title: unknown
-    let body: unknown
-    let triggersPush: unknown
-    let scope: unknown
-    let branchIds: unknown
-    let pinned: unknown
-    try {
-      const parsed = (await req.json()) as {
-        groupId?: unknown
-        title?: unknown
-        body?: unknown
-        triggersPush?: unknown
-        scope?: unknown
-        branchIds?: unknown
-        pinned?: unknown
-      }
-      groupId = parsed?.groupId
-      title = parsed?.title
-      body = parsed?.body
-      triggersPush = parsed?.triggersPush
-      scope = parsed?.scope
-      branchIds = parsed?.branchIds
-      pinned = parsed?.pinned
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const parsed = await readJsonBody(req)
+    const groupId = parsed.groupId
+    const title = parsed.title
+    const body = parsed.body
+    const triggersPush = parsed.triggersPush
+    const scope = parsed.scope
+    const branchIds = parsed.branchIds
+    const pinned = parsed.pinned
 
     const titleStr = typeof title === 'string' ? title.trim() : ''
     const bodyStr = typeof body === 'string' ? body.trim() : ''

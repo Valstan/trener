@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 
 import { linkPlayerToUser, peekInviteToken } from '@/lib/auth/invite'
 import { isParent } from '@/access/roles'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { token (join) } — приём приглашения УЖЕ ЗАЛОГИНЕННЫМ родителем (вошёл через
 // VK или magic-link): личность доказана живой сессией, email-раунд не нужен —
@@ -15,13 +16,11 @@ import { isParent } from '@/access/roles'
 export const dynamic = 'force-dynamic'
 
 export const POST = async (req: Request): Promise<Response> => {
+  // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+  // объект, и маршрут сам отвечает 400 «плохой ввод».
+  const body = await readJsonBody(req)
   let token = ''
-  try {
-    const body = (await req.json()) as { token?: unknown }
-    if (typeof body?.token === 'string') token = body.token
-  } catch {
-    // пустой токен обработаем ниже
-  }
+  if (typeof body.token === 'string') token = body.token
   if (!token) return NextResponse.json({ ok: false }, { status: 400 })
 
   try {

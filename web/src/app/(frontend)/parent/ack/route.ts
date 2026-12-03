@@ -6,6 +6,7 @@ import { isParent } from '@/access/roles'
 import { decideAck } from '@/lib/notifications/ack'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { notificationId } → родитель подтверждает («вижу») уведомление об изменении.
 // M8: статус двигается только вперёд и только владельцем. Сервер берёт parent из
@@ -22,13 +23,10 @@ export const POST = async (req: Request): Promise<Response> => {
     const consentGate = await consentRequiredResponse(payload, user)
     if (consentGate) return consentGate
 
-    let notificationId: unknown
-    try {
-      const body = (await req.json()) as { notificationId?: unknown }
-      notificationId = body?.notificationId
-    } catch {
-      // некорректное тело — ниже отдадим 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const body = await readJsonBody(req)
+    const notificationId = body.notificationId
     if (typeof notificationId !== 'number' && typeof notificationId !== 'string') {
       return NextResponse.json({ ok: false }, { status: 400 })
     }

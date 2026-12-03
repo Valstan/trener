@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { isCoach, isOwner } from '@/access/roles'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { status: 'read'|'answered' } → тренер двигает статус вопроса (M3-PR11).
 // #015: тренер правит ТОЛЬКО вопросы своих групп (проверяем group ∈ coachGroupIds).
@@ -21,13 +22,10 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
     const questionId = Number(id)
     if (!Number.isInteger(questionId)) return NextResponse.json({ ok: false }, { status: 400 })
 
-    let status: unknown
-    try {
-      const parsed = (await req.json()) as { status?: unknown }
-      status = parsed?.status
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
+    // объект, и маршрут сам отвечает 400 «плохой ввод».
+    const parsed = await readJsonBody(req)
+    const status = parsed.status
     if (status !== 'read' && status !== 'answered') return NextResponse.json({ ok: false }, { status: 400 })
 
     // disableErrors: «нет такого вопроса» — null (штатный 404), а сбой базы —

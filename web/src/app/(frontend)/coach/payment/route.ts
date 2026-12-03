@@ -7,6 +7,7 @@ import { getPayload } from 'payload'
 import { adminBranchId, branchGroupIds, isFullOwner } from '@/access/roles'
 import { branchChildrenWhere } from '@/lib/branchChildren'
 import { amountValid, paidRangeValid } from '@/lib/paymentInput'
+import { readJsonBody } from '@/lib/requestBody'
 
 // POST { playerId, paidUntil, paidFrom?, amount?, note? } → запись абонемента (M8).
 // Ведут владелец и админ филиала (дети групп филиала И дети филиала без группы —
@@ -28,18 +29,11 @@ export const POST = async (req: Request): Promise<Response> => {
     // второго порядка). Демо-owner попадает в ветку админа своего демо-филиала.
     if (!isFullOwner(user) && branch == null) return NextResponse.json({ ok: false }, { status: 401 })
 
-    let parsed: {
-      playerId?: unknown
-      paidUntil?: unknown
-      paidFrom?: unknown
-      amount?: unknown
-      note?: unknown
-    } = {}
-    try {
-      parsed = (await req.json()) as typeof parsed
-    } catch {
-      // ниже 400
-    }
+    // Тело — через канон (lib/requestBody.ts). Раньше тело читалось как
+    // `parsed = (await req.json()) as …`: тело `null` — ВАЛИДНЫЙ JSON, req.json()
+    // его не бросает, и `parsed.playerId` падал TypeError'ом → 500 вместо 400
+    // «плохой ввод».
+    const parsed = await readJsonBody(req)
 
     const playerId = parsed.playerId
     const paidUntil = typeof parsed.paidUntil === 'string' ? parsed.paidUntil : ''
