@@ -7,7 +7,7 @@ import { cleanupMatchRelations } from '../hooks/cleanupMatchRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutMatchChange } from '../hooks/fanOutMatchChange'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
-import { validateScorersGroup } from '@/lib/matches'
+import { validateScorersGroup, MAX_MATCH_SCORE, MAX_SCORER_GOALS } from '@/lib/matches'
 import { relId } from '@/lib/relId'
 
 // Матчи (дорожная карта §4, после M3): расписание будущих игр (видение §3.1 —
@@ -138,6 +138,11 @@ export const Matches: CollectionConfig = {
       type: 'number',
       label: 'Голов наши',
       min: 0,
+      // Верхняя граница — из канона (lib/matches.ts). Раньше её здесь не было
+      // вовсе: маршруты /coach/match и /coach/match/result счёт до 999 проверяли,
+      // а запись через админку и REST (PATCH /api/matches/:id) проходила без
+      // ограничения — то же правило на трёх путях записи, а на двух из них.
+      max: MAX_MATCH_SCORE,
       validate: (value: number | null | undefined, { siblingData }: { siblingData: Partial<{ scoreOpponent?: number | null }> }) =>
         scorePairValidate(value, siblingData?.scoreOpponent),
     },
@@ -146,6 +151,7 @@ export const Matches: CollectionConfig = {
       type: 'number',
       label: 'Голов соперник',
       min: 0,
+      max: MAX_MATCH_SCORE,
       validate: (value: number | null | undefined, { siblingData }: { siblingData: Partial<{ scoreOur?: number | null }> }) =>
         scorePairValidate(value, siblingData?.scoreOur),
     },
@@ -216,6 +222,9 @@ export const Matches: CollectionConfig = {
           required: true,
           defaultValue: 1,
           min: 1,
+          // Верхняя граница — из канона (lib/matches.ts): на маршрутах она была,
+          // а в коллекции (админка, REST) — нет.
+          max: MAX_SCORER_GOALS,
         },
       ],
     },

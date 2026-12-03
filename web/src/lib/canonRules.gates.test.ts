@@ -218,6 +218,37 @@ const INLINE_SCORE_RANGE =
 const INLINE_GOALS_RANGE = /[\w.]+\.goals\s*>=\s*1\s*&&\s*[\w.]+\.goals\s*<=\s*99\b/
 
 /**
+ * Неявное приведение клиентского числа к счёту или к голам (промт КАРМАНА #1032).
+ *
+ * Формы, которые были в проекте:
+ *   • `const scoreOur = Number(parsed.scoreOur)` — в /coach/match и
+ *     /coach/match/result;
+ *   • `const goals = Number(row.goals)` — в lib/matches.ts.
+ *
+ * `Number(null)` = 0, `Number('')` = 0, `Number(true)` = 1, `Number([3])` = 3:
+ * клиентский мусор молча становился счётом — в /coach/match/result тело
+ * `{"scoreOur": null}` писало матчу 0:0, и матч из расписания становился
+ * «сыгранным» (а `fanOutMatchChange` слал родителям пуш «появился счёт»).
+ */
+const hasInlineScoreCoercion = (code: string): boolean => {
+  // Приведение в присваивании: `const scoreOur = Number(x)`.
+  const assign = /(?:const|let)\s+(\w+)\s*=\s*Number\s*\(/g
+  let m: RegExpExecArray | null
+  while ((m = assign.exec(code)) !== null) {
+    if (/score|goals/i.test(m[1])) return true
+  }
+  // Приведение по полю: `Number(row.goals)`, `Number(parsed.scoreOur)`.
+  return /Number\s*\(\s*[\w.]*\.(?:scoreOur|scoreOpponent|goals)\s*\)/.test(code)
+}
+
+/** Клиентские формы счёта и голов — их границы берутся из канона. */
+const SCORE_CLIENT_FILES = [
+  'app/(frontend)/coach/matches/MatchComposer.tsx',
+  'app/(frontend)/coach/matches/ResultEntry.tsx',
+  'app/(frontend)/coach/matches/ScorersEditor.tsx',
+]
+
+/**
  * Инлайновая копия правила «природа пользователя по его id» — чтение демо-признака
  * через findByID пользователя (как было в fanOutPaymentMessage и fanOutRegistration).
  *
@@ -485,7 +516,7 @@ describe('канон правил — в одном месте (ADR-0011)', () =
   it('правило «счёт матча и авторы гола» определено ровно в одном месте — lib/matches.ts', () => {
     const offenders = sources()
       .filter(({ rel }) => rel !== MATCHES_HOME)
-      .filter(({ code }) => /const\s+(isValidMatchScore|parseMatchScorers)\b/.test(code))
+      .filter(({ code }) => /const\s+(parseMatchScore|parseScorerGoals|parseMatchScorers)\b/.test(code))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })
@@ -504,6 +535,65 @@ describe('канон правил — в одном месте (ADR-0011)', () =
       .filter(({ code }) => INLINE_GOALS_RANGE.test(stripComments(code)))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
+  })
+
+  // ─── Границы счёта и голов — на ВСЕХ путях записи (промт КАРМАНА #1032) ───
+  //
+  // Правило «счёт 0..999, гол 1..99» держалось на ДВУХ маршрутах, а запись того
+  // же счёта через админку и REST (PATCH /api/matches/:id) верхней границы не
+  // имела вовсе: одно правило — три пути записи, а на двух из них.
+  //
+  // Счёт читался ещё и через неявное приведение (`Number(parsed.scoreOur)`), и
+  // клиентский мусор молча становился счётом.
+
+  it('счёт и голы не приводятся к числу на месте (неявное приведение JS)', () => {
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== MATCHES_HOME)
+      .filter(({ code }) => hasInlineScoreCoercion(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('канон счёта и голов на месте: границы и строгие разборы', () => {
+    const code = readFileSync(join(SRC, 'lib', 'matches.ts'), 'utf8')
+    expect(code).toMatch(/export const MAX_MATCH_SCORE = 999/)
+    expect(code).toMatch(/export const MIN_SCORER_GOALS = 1/)
+    expect(code).toMatch(/export const MAX_SCORER_GOALS = 99/)
+    expect(code).toMatch(/export const parseMatchScore/)
+    expect(code).toMatch(/export const parseScorerGoals/)
+    // Строгий разбор: тип значения — часть контракта (никакого Number(x) в каноне).
+    // Комментарии вырезаются: в каноне есть описание старой формы (`Number(parsed.scoreOur)`)
+    // — это описание дефекта, а не сам дефект.
+    expect(stripComments(code)).not.toMatch(/Number\s*\(\s*(?:parsed|raw|row|body)\b/)
+  })
+
+  it('верхняя граница счёта и голов объявлена в коллекции — из канона', () => {
+    // Коллекция `matches` — второй путь записи того же счёта (админка, REST).
+    const code = readFileSync(join(SRC, 'collections', 'Matches.ts'), 'utf8')
+    expect(code).toMatch(/max:\s*MAX_MATCH_SCORE/)
+    expect(code).toMatch(/max:\s*MAX_SCORER_GOALS/)
+    // Числа — из канона, а не литералы: иначе правило снова разойдётся.
+    expect(code).not.toMatch(/max:\s*999\b/)
+    expect(code).not.toMatch(/max:\s*99\b/)
+  })
+
+  it.each(SCORE_CLIENT_FILES)('$file берёт границы из канона, а не из литералов', (file) => {
+    const code = readFileSync(`${SRC}/${file}`, 'utf8')
+    expect(code).toMatch(/from '@\/lib\/matches'/)
+    expect(code).not.toMatch(/max=\{999\}/)
+    expect(code).not.toMatch(/max=\{99\}/)
+  })
+
+  it('правило «счёт и голы» читают потребители, и их достаточно много', () => {
+    // Страховка от «канон есть, а читает его один файл».
+    const consumers = prodSources()
+      .filter(({ rel }) => rel !== MATCHES_HOME)
+      .filter(({ code }) => /parseMatchScore|parseScorerGoals|MAX_MATCH_SCORE|MAX_SCORER_GOALS/.test(code))
+      .map(({ rel }) => rel)
+    expect(consumers.length).toBeGreaterThanOrEqual(6)
+    expect(consumers).toContain('app/(frontend)/coach/match/route.ts')
+    expect(consumers).toContain('app/(frontend)/coach/match/result/route.ts')
+    expect(consumers).toContain('collections/Matches.ts')
   })
 
   it('правило «природа пользователя по его id» определено ровно в одном месте — lib/push/owners.ts', () => {

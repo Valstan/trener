@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import type { BasePayload } from 'payload'
 
 import {
-  isValidMatchScore,
+  parseMatchScore,
   parseMatchScorers,
+  parseScorerGoals,
   resolveMatchViews,
   splitMatchViews,
 } from './matches'
@@ -133,18 +134,58 @@ describe('splitMatchViews', () => {
 // Канон «счёт матча и авторы гола» (ADR-0011). Правило было написано в двух
 // маршрутах (/coach/match и /coach/match/result) — копии разошлись бы при первой
 // же правке диапазона, а новая копия (третий маршрут) могла унаследовать не тот.
-describe('isValidMatchScore', () => {
+//
+// ПРОМТ КАРМАНА #1032: маршруты читали счёт как `Number(parsed.scoreOur)` —
+// неявное приведение JS превращало клиентский мусор в счёт. `Number(null)` = 0,
+// `Number('')` = 0, `Number(true)` = 1, `Number([3])` = 3. Теперь счёт разбирается
+// СТРОГО: только число, целое, в диапазоне.
+describe('parseMatchScore', () => {
   it('целое от 0 до 999 — корректный счёт', () => {
-    expect(isValidMatchScore(0)).toBe(true)
-    expect(isValidMatchScore(3)).toBe(true)
-    expect(isValidMatchScore(999)).toBe(true)
+    expect(parseMatchScore(0)).toBe(0)
+    expect(parseMatchScore(3)).toBe(3)
+    expect(parseMatchScore(999)).toBe(999)
   })
 
   it('дробный, отрицательный и за пределами диапазона — не счёт', () => {
-    expect(isValidMatchScore(-1)).toBe(false)
-    expect(isValidMatchScore(1.5)).toBe(false)
-    expect(isValidMatchScore(1000)).toBe(false)
-    expect(isValidMatchScore(Number.NaN)).toBe(false)
+    expect(parseMatchScore(-1)).toBeNull()
+    expect(parseMatchScore(1.5)).toBeNull()
+    expect(parseMatchScore(1000)).toBeNull()
+    expect(parseMatchScore(Number.NaN)).toBeNull()
+    expect(parseMatchScore(Number.POSITIVE_INFINITY)).toBeNull()
+  })
+
+  it('клиентский мусор не становится счётом (неявное приведение JS)', () => {
+    // Раньше `Number(x)` давал: null → 0, '' → 0, true → 1, [3] → 3, '3' → 3.
+    // Теперь всё это — «не счёт» (null), а не тихая запись.
+    expect(parseMatchScore(null)).toBeNull()
+    expect(parseMatchScore(undefined)).toBeNull()
+    expect(parseMatchScore('')).toBeNull()
+    expect(parseMatchScore('  ')).toBeNull()
+    expect(parseMatchScore(true)).toBeNull()
+    expect(parseMatchScore(false)).toBeNull()
+    expect(parseMatchScore([3])).toBeNull()
+    expect(parseMatchScore({})).toBeNull()
+    // Строка-число — тоже не счёт: в теле запроса тип значения часть контракта.
+    expect(parseMatchScore('3')).toBeNull()
+    expect(parseMatchScore('1e3')).toBeNull()
+  })
+})
+
+describe('parseScorerGoals', () => {
+  it('целое от 1 до 99 — корректное число голов', () => {
+    expect(parseScorerGoals(1)).toBe(1)
+    expect(parseScorerGoals(3)).toBe(3)
+    expect(parseScorerGoals(99)).toBe(99)
+  })
+
+  it('вне диапазона, дробное и мусор — не число голов', () => {
+    expect(parseScorerGoals(0)).toBeNull()
+    expect(parseScorerGoals(100)).toBeNull()
+    expect(parseScorerGoals(1.5)).toBeNull()
+    expect(parseScorerGoals(null)).toBeNull()
+    expect(parseScorerGoals(true)).toBeNull()
+    expect(parseScorerGoals([3])).toBeNull()
+    expect(parseScorerGoals('3')).toBeNull()
   })
 })
 
@@ -163,6 +204,14 @@ describe('parseMatchScorers', () => {
     expect(parseMatchScorers([{ playerId: 7, goals: 0 }], group)).toEqual([])
     expect(parseMatchScorers([{ playerId: 7, goals: 100 }], group)).toEqual([])
     expect(parseMatchScorers([{ playerId: 7, goals: 1.5 }], group)).toEqual([])
+  })
+
+  it('мусорное число голов отбрасывается (неявного приведения больше нет)', () => {
+    // Раньше `Number(row.goals)`: true → один гол, [3] → три, '3' → три.
+    expect(parseMatchScorers([{ playerId: 7, goals: true }], group)).toEqual([])
+    expect(parseMatchScorers([{ playerId: 7, goals: [3] }], group)).toEqual([])
+    expect(parseMatchScorers([{ playerId: 7, goals: '3' }], group)).toEqual([])
+    expect(parseMatchScorers([{ playerId: 7, goals: null }], group)).toEqual([])
   })
 
   it('мусорная строка (null) отбрасывается, а не роняет запрос', () => {
