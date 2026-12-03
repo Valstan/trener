@@ -5,9 +5,31 @@ import { NextResponse } from 'next/server'
 
 import { adminBranchId, coachGroupIds, isCoach, isFullOwner } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
+import { canMoveAcrossBranch, canTargetGroup } from '@/lib/playerGroupMove'
+import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
+// PATCH { playerId, groupId } → перевести ребёнка в группу.
+//
+// Две границы (канон — lib/playerGroupMove.ts):
+//   1. право вести ЦЕЛЕВУЮ группу: владелец сети — любая; админ филиала — группа
+//      СВОЕГО филиала; тренер — СВОЯ группа;
+//   2. граница филиала (аудит #057, вектор b): перенос не уводит ребёнка в чужой
+//      филиал. Филиал РЕБЁНКА — по канону (lib/playerBranch.ts): филиал ЕГО
+//      ГРУППЫ, иначе собственный филиал ребёнка.
+//
+// ⚠️ Раньше граница 2 считала филиал ребёнка по СОБСТВЕННОМУ полю `players.branch`
+// (мимо канона). У ребёнка, уже состоящего в группе, это поле пусто — оно нужно
+// только безгрупповым, — поэтому сравнение с филиалом целевой группы было истинно
+// ВСЕГДА ⇒ 403: перевести ребёнка в группу мог только владелец сети, а тренер и
+// админ филиала — нет (на экране «Не удалось перевести — попробуйте ещё раз.»).
+// По канону филиал известен от группы, и перенос внутри своего филиала работает,
+// а кросс-филиальный — по-прежнему закрыт.
+//
+// Порядок проверок сохранён: право вести цель решается ДО чтения ребёнка (отказ
+// по цели не зависит от того, существует ли ребёнок), чтение ребёнка — скоупом
+// вызывающего (тренеру отдаст только ребёнка его групп).
 export const PATCH = async (req: Request): Promise<Response> => {
   const payload = await getPayload({ config })
   const { user } = await payload.auth({ headers: await nextHeaders() })
@@ -24,34 +46,72 @@ export const PATCH = async (req: Request): Promise<Response> => {
     return NextResponse.json({ ok: false }, { status: 400 })
   }
 
-  // isFullOwner, не isOwner: демо-владелец скоупится демо-филиалом (D-029/#166), иначе
-  // мог бы переместить демо-ребёнка в живой филиал (демо→живое протекание).
-  let allowed = isFullOwner(user)
-  const branch = adminBranchId(user)
-  if (!allowed && branch != null) {
-    const group = await payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true })
-    allowed = relId(group.branch) === branch
-  }
-  if (!allowed && isCoach(user)) allowed = (await coachGroupIds({ payload } as never, user.id)).includes(groupId)
-  if (!allowed) return NextResponse.json({ ok: false }, { status: 403 })
-
   try {
-    // disableErrors: «нет такого ребёнка» или «не в твоём скоупе» — это null, а не
-    // исключение. Раньше оба случая (нет записи И сбой базы) давали один и тот
-    // же 404, и по журналу нельзя было их различить.
-    const [player, targetGroup] = await Promise.all([
-      payload.findByID({ collection: 'players', id: playerId, depth: 0, user, overrideAccess: false, disableErrors: true }),
-      payload.findByID({ collection: 'groups', id: groupId, depth: 0, overrideAccess: true, disableErrors: true }),
-    ])
-    if (!player || !targetGroup) return NextResponse.json({ ok: false }, { status: 404 })
-    const playerBranch = relId(player.branch)
+    // Целевая группа — ОДИН раз и с disableErrors: «нет такой группы» — null
+    // (штатный 404), а сбой базы — исключение (500 + причина в журнале). Раньше
+    // группа читалась ДВАЖДЫ, причём первое чтение шло без disableErrors и ВНЕ
+    // try/catch: «нет такой группы» давало необработанное исключение Payload —
+    // 500 без строки в журнале, и по журналу это было не отличить от сбоя базы
+    // (тот же класс, что закрыт в промте КАРМАНА #693).
+    const targetGroup = await payload.findByID({
+      collection: 'groups',
+      id: groupId,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
+    if (!targetGroup) return NextResponse.json({ ok: false }, { status: 404 })
     const targetBranch = relId(targetGroup.branch)
-    // Аудит #057 (вектор b): при player.branch === null (поле nullable; createInOwnGroup
-    // его не требует) проверка короткого замыкалась и кросс-филиальный перенос проходил.
-    // Ветка без филиала у ребёнка не означает «переноси куда угодно» — сверяем всегда.
-    if (!isFullOwner(user) && targetBranch !== playerBranch) {
+
+    // Право вести ЦЕЛЬ — до чтения ребёнка (как было).
+    //
+    // isFullOwner, не isOwner: демо-владелец скоупится демо-филиалом (D-029/#166),
+    // иначе мог бы переместить демо-ребёнка в живой филиал (демо→живое протекание).
+    const fullOwner = isFullOwner(user)
+    const adminBranch = adminBranchId(user)
+    // Тренер: целевая группа должна быть ЕГО СОБСТВЕННОЙ. Список своих групп
+    // читаем только когда он вообще может быть решающим (иначе лишний запрос).
+    const coachOwnTargetGroup =
+      !fullOwner && isCoach(user) ? (await coachGroupIds({ payload }, user.id)).includes(groupId) : false
+    if (
+      !canTargetGroup({
+        fullOwner,
+        adminBranchId: adminBranch,
+        coachOwnTargetGroup,
+        targetBranchId: targetBranch,
+      })
+    ) {
       return NextResponse.json({ ok: false }, { status: 403 })
     }
+
+    // Ребёнок — под ролью вызывающего: тренеру отдаст только ребёнка его групп.
+    // disableErrors: «нет такого ребёнка» или «не в твоём скоупе» — это null (штатный
+    // 404), а сбой базы — исключение (500 + причина в журнале). Раньше оба случая
+    // (нет записи И сбой базы) давали один и тот же 404, и по журналу нельзя было
+    // их различить.
+    const player = await payload.findByID({
+      collection: 'players',
+      id: playerId,
+      depth: 0,
+      user,
+      overrideAccess: false,
+      disableErrors: true,
+    })
+    if (!player) return NextResponse.json({ ok: false }, { status: 404 })
+
+    // Филиал РЕБЁНКА — по канону (lib/playerBranch.ts): филиал ЕГО ГРУППЫ, иначе
+    // собственный филиал ребёнка.
+    const { branchId: playerBranch } = await resolvePlayerBranch(payload, player)
+    if (
+      !canMoveAcrossBranch({
+        fullOwner,
+        targetBranchId: targetBranch,
+        playerBranchId: playerBranch,
+      })
+    ) {
+      return NextResponse.json({ ok: false }, { status: 403 })
+    }
+
     // user обязателен: без него хуки (demoGuestLimit, трекинг) видят req.user === null —
     // тот же класс, что уже отмечен в /chat/topic и /parent/question.
     await payload.update({ collection: 'players', id: playerId, data: { group: groupId, branch: targetBranch ?? undefined }, overrideAccess: true, user })
