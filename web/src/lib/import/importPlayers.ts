@@ -2,6 +2,7 @@ import type { Payload, Where } from 'payload'
 
 import { adminBranchId, isCoach, isFullOwner } from '@/access/roles'
 import { createInviteToken } from '@/lib/auth/invite'
+import { MAX_PLAYER_NAME } from '@/lib/clientText'
 import { branchCanAcceptConsents } from '@/lib/legal'
 import { sendPlayerJoinEmail } from '@/lib/email/magicLinkEmail'
 import { looksLikeEmail } from '@/lib/emailAddress'
@@ -239,7 +240,7 @@ export const applyImport = async (
       fail(name, group?.name ?? '', 'name-empty')
       continue
     }
-    if (name.length > 100) {
+    if (name.length > MAX_PLAYER_NAME) {
       fail(name, group?.name ?? '', 'name-long')
       continue
     }

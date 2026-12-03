@@ -3,9 +3,9 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
+import { authorNameOf } from '@/lib/authorName'
 import { authorRoleOf } from '@/lib/authorRole'
 import { parseMessageCreate } from '@/lib/chatInput'
-import { MAX_USER_NAME, clipText } from '@/lib/clientText'
 import { markTopicRead } from '@/lib/chatRead'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
@@ -68,10 +68,12 @@ export const POST = async (req: Request): Promise<Response> => {
         room: topic.room ?? 'adults',
         author: user.id,
         // Снимок имени: аккаунт удалят — переписка останется читаемой.
-        // Снимок обрезан по своей границе (lib/clientText.ts): users.name без
-        // границы, а снимок — с границей 120, и длинное имя (например, из
-        // профиля VK) РОНАЛО запись сообщения на валидации поля.
-        authorName: clipText(user.name || user.email, MAX_USER_NAME),
+        // Имя автора — по канону (lib/authorName.ts): имя КАК ЕСТЬ (снимок показывает
+        // ровно то, что в имени пользователя), снимок обрезан по своей границе
+        // (lib/clientText.ts). Раньше users.name был без границы, а снимок — с
+        // границей 120, и длинное имя (например, из профиля VK) РОНАЛО запись
+        // сообщения на валидации поля.
+        authorName: authorNameOf(user, user.email),
         authorRole,
         body: input.body,
       },
