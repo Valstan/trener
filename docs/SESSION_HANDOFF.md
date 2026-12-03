@@ -20,8 +20,8 @@ Where «consents.parent = мой id» вместо запрета. То есть
 `ownRecordsScope` (`access/readScope.ts`), читают его три коллекции, гейт
 `access/readScope.gates.test.ts` краснеет на возврат копии (принят красным путём:
 3 из 3 копий). Тестов **1073**. PR [#287](https://github.com/Valstan/trener/pull/287)
-(смержен, ветка снесена); письмо Мозгу — в том же PR. Разбор — в
-[`COMPLETED.md`](COMPLETED.md).
+(смержен, ветка снесена); на прод уехало автодеплоем проекта — смоук зелёный; письмо
+Мозгу — в том же PR. Разбор — в [`COMPLETED.md`](COMPLETED.md).
 **Updated:** 2026-12-03, PC79
 **Branch:** `main`
 

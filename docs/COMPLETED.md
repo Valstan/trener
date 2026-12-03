@@ -2022,7 +2022,8 @@ Read-гейт коллекции — это граница видимости. �
 раздела на машине нет (тот же блокер, что у ниток #1107, #1088, #1058, #1032, #965,
 #932, #918, #902, #891, #537, #523).
 
-PR [#287](https://github.com/Valstan/trener/pull/287) (смержен, ветка снесена). Письма
+PR [#287](https://github.com/Valstan/trener/pull/287) (смержен, ветка снесена); на прод
+уехало автодеплоем проекта (своя автоматика от `workflow_run`), смоук зелёный. Письма
 Мозгу — в том же PR: `mailbox/to-brain/2026-12-03-report-thread-1127-maintenance.md`
 (отчёт по нити) и
 `mailbox/to-brain/2026-12-03-idea-payload-access-where-is-not-a-deny.md`
