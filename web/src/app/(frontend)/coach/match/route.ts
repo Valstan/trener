@@ -29,10 +29,6 @@ export const POST = async (req: Request): Promise<Response> => {
     // `parsed = (await req.json()) as …`: тело `null` — ВАЛИДНЫЙ JSON, req.json()
     // его не бросает, и `const { groupId } = parsed` падал TypeError'ом → 500
     // вместо 400 «плохой ввод».
-    // Тело — через канон (lib/requestBody.ts). Раньше тело читалось как
-    // `parsed = (await req.json()) as …`: тело `null` — ВАЛИДНЫЙ JSON, req.json()
-    // его не бросает, и `const { groupId } = parsed` падал TypeError'ом → 500
-    // вместо 400 «плохой ввод».
     const parsed = await readJsonBody(req)
 
     const { groupId } = parsed
