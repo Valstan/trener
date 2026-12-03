@@ -15,8 +15,8 @@ JSON-запроса**. Правило «прочитать тело запрос
 падали на нём TypeError'ом → **500** вместо 400 «плохой ввод». Канон
 `lib/requestBody.ts` (`readJsonBody`): битое или не-объектное тело — пустой объект;
 все маршруты на каноне, гейт `lib/requestBody.gates.test.ts` (проверено
-мутационно). PR [#274](https://github.com/Valstan/trener/pull/274). Тестов **975**.
-Разбор — в [`COMPLETED.md`](COMPLETED.md).
+мутационно). PR [#274](https://github.com/Valstan/trener/pull/274) (смержен, ветка
+сносена). Тестов **975**. Разбор — в [`COMPLETED.md`](COMPLETED.md).
 **Updated:** 2026-12-03, PC79
 **Branch:** `main`
 
