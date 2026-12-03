@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { getPayload } from 'payload'
 
 import { isFullOwner } from '@/access/roles'
+import { parseIdNumber } from '@/lib/clientInput'
 import { BRANCH_CTX_COOKIE } from '@/lib/branchContext'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -22,10 +23,11 @@ export const POST = async (req: Request): Promise<Response> => {
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает как «сброс контекста».
     const body = await readJsonBody(req)
-    const branchId = body.branchId
+    // Идентификатор филиала — по канону (lib/clientInput.ts): положительное целое.
+    const branchId = parseIdNumber(body.branchId)
 
     const res = NextResponse.json({ ok: true })
-    if (typeof branchId === 'number' && Number.isInteger(branchId) && branchId > 0) {
+    if (branchId != null) {
       res.cookies.set(BRANCH_CTX_COOKIE, String(branchId), {
         httpOnly: true,
         sameSite: 'lax',

@@ -2,6 +2,8 @@
 // Create заводит planned-тренировку (не волна); patch правит дату/место/заметку или
 // отменяет — волну и diff дальше делает ядро M2 (trackSessionChange → fanOut).
 
+import { parseIdNumber } from '@/lib/clientInput'
+
 const MAX_LOCATION = 200
 const MAX_NOTE = 500
 
@@ -49,9 +51,9 @@ export type SessionCreateInput = {
 export const parseSessionCreate = (raw: unknown): SessionCreateInput | null => {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
-  const groupId = r.groupId
+  const groupId = parseIdNumber(r.groupId)
   const startDate = parseDate(r.startDate)
-  if (typeof groupId !== 'number' || !Number.isInteger(groupId) || !startDate) return null
+  if (groupId == null || !startDate) return null
 
   const endDate = r.endDate == null || r.endDate === '' ? undefined : parseDate(r.endDate)
   if (r.endDate != null && r.endDate !== '' && !endDate) return null
@@ -80,8 +82,8 @@ export type SessionBatchInput = {
 export const parseSessionBatch = (raw: unknown, maxOccurrences: number): SessionBatchInput | null => {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
-  const groupId = r.groupId
-  if (typeof groupId !== 'number' || !Number.isInteger(groupId)) return null
+  const groupId = parseIdNumber(r.groupId)
+  if (groupId == null) return null
   if (!Array.isArray(r.occurrences) || r.occurrences.length === 0) return null
   if (r.occurrences.length > maxOccurrences) return null
 
@@ -121,7 +123,8 @@ export type SessionPatchInput = {
 export const parseSessionPatch = (raw: unknown): SessionPatchInput | null => {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
-  if (typeof r.sessionId !== 'number' || !Number.isInteger(r.sessionId)) return null
+  const sessionId = parseIdNumber(r.sessionId)
+  if (sessionId == null) return null
 
   const data: SessionPatchInput['data'] = {}
 
@@ -148,5 +151,5 @@ export const parseSessionPatch = (raw: unknown): SessionPatchInput | null => {
   if (r.cancel === true) data.status = 'cancelled'
 
   if (Object.keys(data).length === 0) return null // пустой патч — нечего делать
-  return { sessionId: r.sessionId, data }
+  return { sessionId, data }
 }

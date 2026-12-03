@@ -4,6 +4,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -17,12 +18,16 @@ export const POST = async (req: Request): Promise<Response> => {
   // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
   // объект, и маршрут сам отвечает 400 «плохой ввод».
   const body = await readJsonBody(req)
-  const playerId = Number(body.playerId)
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  // Раньше стояла проверка только «isInteger»: id 0 проходил и ребёнок не находился
+  // (404 «нет такого ребёнка»), а `true` превращался в id 1 — клиентский мусор
+  // выглядел как «записи нет».
+  const playerId = parseIdParam(body.playerId)
   const name = typeof body.name === 'string' ? body.name.trim() : ''
   const login = typeof body.login === 'string' ? body.login.trim().toLowerCase() : ''
   const password = typeof body.password === 'string' ? body.password : ''
   const dateOfBirth = typeof body.dateOfBirth === 'string' ? body.dateOfBirth : ''
-  if (!Number.isInteger(playerId) || !name || !LOGIN_RE.test(login) || password.length < 8 || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
+  if (playerId == null || !name || !LOGIN_RE.test(login) || password.length < 8 || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
     return NextResponse.json({ ok: false }, { status: 400 })
   }
 

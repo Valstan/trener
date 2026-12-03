@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { isParent } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { isStaffUser } from '@/lib/authorRole'
+import { parseIdParam } from '@/lib/clientInput'
 import { parentBranchIds } from '@/lib/paymentBranch'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -19,14 +20,17 @@ export const POST = async (req: Request): Promise<Response> => {
     const body = typeof raw.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
     if (!body) return NextResponse.json({ ok: false }, { status: 400 })
 
-    let threadId = Number(raw.threadId)
+    // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
+    // Раньше стояла проверка только «isInteger»: id 0 проходил и нить не находилась,
+    // и клиент получал 403 «не твоя» — мусорный ввод выглядел как отказ по правам.
+    const requestedThreadId = parseIdParam(raw.threadId)
     // disableErrors: «нет такой нити» ИЛИ «не твоя» — это null (штатный отказ), а
     // сбой базы — исключение: раньше `.catch(() => null)` делал все три случая
     // одинаковыми, и по журналу было не отличить отказ по делу от упавшей базы.
-    let thread = Number.isInteger(threadId)
+    let thread = requestedThreadId != null
       ? await payload.findByID({
           collection: 'payment-threads',
-          id: threadId,
+          id: requestedThreadId,
           depth: 0,
           user,
           overrideAccess: false,
@@ -35,8 +39,8 @@ export const POST = async (req: Request): Promise<Response> => {
       : null
 
     if (isParent(user) && !thread) {
-      const branchId = Number(raw.branchId)
-      if (!Number.isInteger(branchId)) return NextResponse.json({ ok: false }, { status: 400 })
+      const branchId = parseIdParam(raw.branchId)
+      if (branchId == null) return NextResponse.json({ ok: false }, { status: 400 })
       // Филиалы родителя — тот же резолв, что у страницы parent/payment-chat
       // (lib/paymentBranch.ts): филиал группы ребёнка ?? собственный филиал ребёнка.
       // Раньше здесь брался только филиал группы, и ребёнок без группы получал 403
@@ -53,7 +57,6 @@ export const POST = async (req: Request): Promise<Response> => {
         if (known) return known
         throw err
       }
-      threadId = thread.id
     }
 
     // Бухгалтерия = владелец ИЛИ админ филиала (нить его филиала — гейт держит
@@ -64,9 +67,9 @@ export const POST = async (req: Request): Promise<Response> => {
     // authorName: имя, а не email — email сотрудника попадал в НЕИЗМЕНЯЕМОЕ
     // сообщение, видимое родителю, у любого сотрудника без имени.
     const authorName = user.name?.trim() || (isStaff ? 'Бухгалтерия школы' : 'Родитель')
-    await payload.create({ collection: 'payment-messages', data: { thread: threadId, author: user.id, authorName, authorRole: isStaff ? 'staff' : 'parent', body }, user, overrideAccess: true })
-    await payload.update({ collection: 'payment-threads', id: threadId, data: { lastMessageAt: now }, overrideAccess: true })
-    return NextResponse.json({ ok: true, threadId })
+    await payload.create({ collection: 'payment-messages', data: { thread: thread.id, author: user.id, authorName, authorRole: isStaff ? 'staff' : 'parent', body }, user, overrideAccess: true })
+    await payload.update({ collection: 'payment-threads', id: thread.id, data: { lastMessageAt: now }, overrideAccess: true })
+    return NextResponse.json({ ok: true, threadId: thread.id })
   } catch (err) {
     // Причина не теряется: маршрут раньше вовсе не ловил ошибки — сбой базы
     // уходил в 500 Next.js без записи в журнал, и по журналу было не понять,

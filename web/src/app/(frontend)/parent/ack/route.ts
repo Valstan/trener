@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { decideAck } from '@/lib/notifications/ack'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
@@ -26,8 +27,11 @@ export const POST = async (req: Request): Promise<Response> => {
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const body = await readJsonBody(req)
-    const notificationId = body.notificationId
-    if (typeof notificationId !== 'number' && typeof notificationId !== 'string') {
+    // Идентификатор уведомления — по канону (lib/clientInput.ts): положительное
+    // целое. Раньше принимался ЛЮБОЙ номер И ЛЮБАЯ строка («abc» проходило как
+    // строка и уходило в поиск по базе), а 0 и отрицательные — как «целые».
+    const notificationId = parseIdParam(body.notificationId)
+    if (notificationId == null) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 

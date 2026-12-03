@@ -7,6 +7,7 @@ import React from 'react'
 
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
 import type { Branch } from '@/payload-types'
+import { parseIdParam } from '@/lib/clientInput'
 import { readByIdOrNull } from '@/lib/dbRead'
 import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuDate } from '@/lib/formatDate'
@@ -30,8 +31,9 @@ const PlayerPaymentsPage = async ({ params }: { params: Promise<{ id: string }> 
   if (isPending(user)) redirect('/pending')
   if (!isOwner(user) && adminBranchId(user) == null) redirect('/')
 
-  const playerId = Number((await params).id)
-  if (!Number.isInteger(playerId) || playerId <= 0) notFound()
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  const playerId = parseIdParam((await params).id)
+  if (playerId == null) notFound()
 
   // Ребёнок — ПОД ролью (scoped read сам ограничит филиалом админа).
   // disableErrors: «нет такого ребёнка» (или он не ваш) — null (страница 404), а

@@ -6,6 +6,7 @@ import { getPayload } from 'payload'
 
 import { adminBranchId, branchGroupIds, isFullOwner } from '@/access/roles'
 import { branchChildrenWhere } from '@/lib/branchChildren'
+import { parseIdNumber } from '@/lib/clientInput'
 import { amountValid, paidRangeValid } from '@/lib/paymentInput'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -35,9 +36,12 @@ export const POST = async (req: Request): Promise<Response> => {
     // «плохой ввод».
     const parsed = await readJsonBody(req)
 
-    const playerId = parsed.playerId
+    // Идентификатор ребёнка — по канону (lib/clientInput.ts): положительное целое.
+    // Раньше стояла проверка только «typeof number»: id 0 проходил и ребёнок не
+    // находился (403/404) — клиентский мусор выглядел как отказ по делу.
+    const playerId = parseIdNumber(parsed.playerId)
     const paidUntil = typeof parsed.paidUntil === 'string' ? parsed.paidUntil : ''
-    if (typeof playerId !== 'number' || !paidUntil || Number.isNaN(new Date(paidUntil).getTime())) {
+    if (playerId == null || !paidUntil || Number.isNaN(new Date(paidUntil).getTime())) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
     const paidFrom = typeof parsed.paidFrom === 'string' && parsed.paidFrom ? parsed.paidFrom : null

@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isCoach, isOwner } from '@/access/roles'
+import { parseIdNumber } from '@/lib/clientInput'
 import { groupChildren } from '@/lib/groupChildren'
 import { isValidMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
@@ -27,12 +28,15 @@ export const POST = async (req: Request): Promise<Response> => {
     // вместо 400 «плохой ввод».
     const parsed = await readJsonBody(req)
 
-    const { matchId } = parsed
+    // Идентификатор матча — по канону (lib/clientInput.ts): положительное целое.
+    // Раньше стояла проверка только «typeof number»: id 0 доходил до базы и выглядел
+    // как «нет такого матча» (404), а не как «плохой ввод».
+    const matchId = parseIdNumber(parsed.matchId)
     const scoreOur = Number(parsed.scoreOur)
     const scoreOpponent = Number(parsed.scoreOpponent)
     // Правило «счёт корректен» — общий канон (lib/matches.ts).
     if (
-      typeof matchId !== 'number' ||
+      matchId == null ||
       !isValidMatchScore(scoreOur) ||
       !isValidMatchScore(scoreOpponent)
     ) {

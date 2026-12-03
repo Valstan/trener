@@ -1,5 +1,7 @@
 import { cookies } from 'next/headers'
 
+import { parseIdParam } from '@/lib/clientInput'
+
 // Контекст филиала владельца (M5 PR-D, docs/m5-design.md §6): владелец видит все
 // филиалы, но coach-экраны удобнее смотреть «в контексте» одного. Выбор живёт в
 // httpOnly-cookie: не ПДн, переживает переходы, не требует клиентского состояния.
@@ -10,6 +12,6 @@ export const BRANCH_CTX_COOKIE = 'branch_ctx'
 export const readBranchCtx = async (): Promise<number | null> => {
   const raw = (await cookies()).get(BRANCH_CTX_COOKIE)?.value
   if (!raw) return null
-  const id = Number(raw)
-  return Number.isInteger(id) && id > 0 ? id : null
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  return parseIdParam(raw)
 }

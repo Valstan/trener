@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isFullOwner, isParent } from '@/access/roles'
+import { parseIdParam } from '@/lib/clientInput'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -13,8 +14,9 @@ export const POST = async (req: Request): Promise<Response> => {
   // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
   // объект, и маршрут сам отвечает 400 «плохой ввод».
   const body = await readJsonBody(req)
-  const requestId = Number(body.requestId); const parentId = Number(body.parentId)
-  if (!Number.isInteger(requestId) || requestId <= 0 || !Number.isInteger(parentId) || parentId <= 0) return NextResponse.json({ ok: false }, { status: 400 })
+  // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
+  const requestId = parseIdParam(body.requestId); const parentId = parseIdParam(body.parentId)
+  if (requestId == null || parentId == null) return NextResponse.json({ ok: false }, { status: 400 })
   try {
     // disableErrors: «нет такой заявки/родителя» — это null, а не исключение.
     // Раньше оба случая (нет записи И сбой базы) давали один и тот же 404, и по

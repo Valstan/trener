@@ -6,6 +6,7 @@ import React from 'react'
 
 import { isParent, isPending } from '@/access/roles'
 import type { Group } from '@/payload-types'
+import { parseIdParam } from '@/lib/clientInput'
 import { readByIdOrNull } from '@/lib/dbRead'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
@@ -29,8 +30,9 @@ const ParentThreadPage = async ({ params }: { params: Promise<{ id: string }> })
   await requireConsentPage(payload, user)
 
   const { id } = await params
-  const questionId = Number(id)
-  if (!Number.isInteger(questionId)) notFound()
+  // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+  const questionId = parseIdParam(id)
+  if (questionId == null) notFound()
 
   // disableErrors: «нет такого вопроса» — null (страница 404), а сбой базы —
   // исключение: раньше `.catch(() => null)` делал оба случая одинаковыми.

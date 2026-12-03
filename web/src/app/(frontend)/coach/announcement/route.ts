@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { adminBranchId, isCoach, isFullOwner, isOwner } from '@/access/roles'
+import { parseIdNumber } from '@/lib/clientInput'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -24,7 +25,8 @@ export const POST = async (req: Request): Promise<Response> => {
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const parsed = await readJsonBody(req)
-    const groupId = parsed.groupId
+    // Идентификатор группы — по канону (lib/clientInput.ts): положительное целое.
+    const groupId = parseIdNumber(parsed.groupId)
     const title = parsed.title
     const body = parsed.body
     const triggersPush = parsed.triggersPush
@@ -57,7 +59,7 @@ export const POST = async (req: Request): Promise<Response> => {
         return NextResponse.json({ ok: false }, { status: 403 })
       }
     }
-    if (scopeStr === 'group' && typeof groupId !== 'number') {
+    if (scopeStr === 'group' && groupId == null) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 

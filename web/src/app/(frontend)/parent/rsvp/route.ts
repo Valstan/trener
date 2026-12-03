@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
+import { parseIdNumber } from '@/lib/clientInput'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
@@ -27,12 +28,15 @@ export const POST = async (req: Request): Promise<Response> => {
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const body = await readJsonBody(req)
-    const sessionId = body.sessionId
-    const playerId = body.playerId
+    // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
+    // Раньше стояла проверка только «typeof number»: id 0 проходил, и ответ не
+    // находился — мусорный ввод выглядел как «нет такой тренировки».
+    const sessionId = parseIdNumber(body.sessionId)
+    const playerId = parseIdNumber(body.playerId)
     const response = body.response
     if (
-      typeof sessionId !== 'number' ||
-      typeof playerId !== 'number' ||
+      sessionId == null ||
+      playerId == null ||
       (response !== 'going' && response !== 'not_going')
     ) {
       return NextResponse.json({ ok: false }, { status: 400 })

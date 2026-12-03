@@ -2,11 +2,10 @@
 // Отдельным модулем — чтобы правила («тема не пустая», «сообщение режется по лимиту»)
 // проверялись юнит-тестами, а не только руками через форму.
 
+import { parseIdNumber } from '@/lib/clientInput'
+
 const MAX_TITLE = 120
 const MAX_BODY = 2000
-
-const parseId = (v: unknown): number | null =>
-  typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null
 
 // Схлопываем пробелы по краям и подряд идущие переводы строк: без этого «сообщение»
 // из одних переносов проходит как непустое и ломает список тем пустой строкой.
@@ -22,8 +21,8 @@ export const parseTopicCreate = (raw: unknown): TopicCreateInput | null => {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
   const scope = r.scope === 'branch' || r.scope === 'school' ? r.scope : 'group'
-  const groupId = parseId(r.groupId)
-  const branchId = parseId(r.branchId)
+  const groupId = parseIdNumber(r.groupId)
+  const branchId = parseIdNumber(r.branchId)
   const title = parseText(r.title, MAX_TITLE)
   if (title == null || (scope === 'group' && groupId == null) || (scope === 'branch' && branchId == null)) return null
   const room = r.room === 'children' ? 'children' : 'adults'
@@ -36,7 +35,7 @@ export type MessageCreateInput = { topicId: number; body: string }
 export const parseMessageCreate = (raw: unknown): MessageCreateInput | null => {
   if (typeof raw !== 'object' || raw === null) return null
   const r = raw as Record<string, unknown>
-  const topicId = parseId(r.topicId)
+  const topicId = parseIdNumber(r.topicId)
   const body = parseText(r.body, MAX_BODY)
   if (topicId == null || body == null) return null
   return { topicId, body }

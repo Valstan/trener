@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { markTopicRead } from '@/lib/chatRead'
+import { parseIdNumber } from '@/lib/clientInput'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -28,8 +29,10 @@ export const POST = async (req: Request): Promise<Response> => {
     // `((await req.json()) as …).topicId`: тело `null` — ВАЛИДНЫЙ JSON, req.json()
     // его не бросает, и разыменовывание падало TypeError'ом → 500 вместо 400.
     const body = await readJsonBody(req)
-    const topicId = body.topicId
-    if (typeof topicId !== 'number' || !Number.isInteger(topicId) || topicId <= 0) {
+    // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
+    // Раньше здесь стояла своя проверка «typeof number && isInteger && > 0».
+    const topicId = parseIdNumber(body.topicId)
+    if (topicId == null) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 
