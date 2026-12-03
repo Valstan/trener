@@ -1,6 +1,6 @@
 import type { Access, CollectionConfig } from 'payload'
 
-import { isFullOwner, isParent } from '../access/roles'
+import { ownRecordsScope } from '../access/readScope'
 
 // Журнал юридических фактов (D-016): подписания договора поручения (филиал) и
 // согласия родителя, а также ОТЗЫВЫ согласий. Требование мандата: подпись — не
@@ -11,11 +11,11 @@ import { isFullOwner, isParent } from '../access/roles'
 // update/delete — НИКОМУ, включая владельца. Отзыв — новая запись action=withdrawn,
 // не правка старой. Проверка мандата: «через год родитель отзывает согласие — можно
 // показать точный текст, который он видел» → hash + неизменяемые версии документов.
-const read: Access = ({ req }) => {
-  if (isFullOwner(req.user)) return true
-  if (isParent(req.user)) return { signer: { equals: req.user!.id } }
-  return false
-}
+//
+// Скоуп чтения — канон (access/readScope.ts, ownRecordsScope): владелец видит
+// всё, родитель — свои записи журнала (поле signer), остальные — ничего.
+// Раньше правило было написано здесь своей копией.
+const read: Access = ({ req: { user } }) => ownRecordsScope(user, 'signer')
 
 export const LegalSignatures: CollectionConfig = {
   slug: 'legal-signatures',

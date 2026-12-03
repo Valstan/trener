@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { collectionReadScope } from './readScope'
+import { collectionReadScope, ownRecordsScope } from './readScope'
 
 // Скоуп чтения коллекций — канон (ADR-0011). Тест фиксирует ПОВЕДЕНИЕ, которое
 // было в копиях (по одной в каждой коллекции), чтобы перевод на канон ничего не
@@ -170,5 +170,50 @@ describe('collectionReadScope — заявитель без содержател
     await expect(
       collectionReadScope(req(payload), { id: 8, roles: ['applicant'] }, { relation: 'group', parentScope: 'own' }),
     ).resolves.toBe(false)
+  })
+})
+
+// Скоуп ПЕРСОНАЛЬНЫХ записей — второй канон того же семейства (ADR-0011).
+// Правило: владелец — всё, родитель — свои записи по полю связи, остальные —
+// ничего. Копии стояли в трёх коллекциях (Consents, ChildRegistrations,
+// LegalSignatures); в Consents копия была БЕЗ терминала — не-родителю
+// отдавался фильтр «consents.parent = мой id» вместо запрета.
+describe('ownRecordsScope — персональные записи', () => {
+  it('без пользователя — ничего', () => {
+    expect(ownRecordsScope(null, 'parent')).toBe(false)
+    expect(ownRecordsScope(undefined, 'parent')).toBe(false)
+  })
+
+  it('живой владелец сети — все записи', () => {
+    expect(ownRecordsScope({ id: 1, roles: ['owner'] }, 'parent')).toBe(true)
+  })
+
+  it('демо-владелец — НЕ «все»: он не полный владелец (D-029)', () => {
+    // Демо-владелец формально имеет roles: ['owner'], но полным владельцем не
+    // является — иначе витринный тур получил бы все согласия сети.
+    expect(ownRecordsScope({ id: 1, roles: ['owner'], demo: true }, 'parent')).toBe(false)
+  })
+
+  it('родитель — свои записи по полю связи', () => {
+    expect(ownRecordsScope({ id: 7, roles: ['parent'] }, 'parent')).toEqual({ parent: { equals: 7 } })
+    expect(ownRecordsScope({ id: 7, roles: ['parent'] }, 'proposedParent')).toEqual({
+      proposedParent: { equals: 7 },
+    })
+    expect(ownRecordsScope({ id: 7, roles: ['parent'] }, 'signer')).toEqual({ signer: { equals: 7 } })
+  })
+
+  it('родитель с несколькими ролями — всё ещё родитель (свои записи)', () => {
+    // Тренер, у которого есть и роль родителя: свои согласия он видит.
+    expect(ownRecordsScope({ id: 7, roles: ['coach', 'parent'] }, 'parent')).toEqual({
+      parent: { equals: 7 },
+    })
+  })
+
+  it('терминал: роль не подошла — ничего (а НЕ фильтр)', () => {
+    // Это и есть суть правки: тренеру/ребёнку/заявителю/админу филиала — false.
+    expect(ownRecordsScope({ id: 3, roles: ['coach'] }, 'parent')).toBe(false)
+    expect(ownRecordsScope({ id: 4, roles: ['child'] }, 'parent')).toBe(false)
+    expect(ownRecordsScope({ id: 5, roles: ['applicant'] }, 'parent')).toBe(false)
+    expect(ownRecordsScope({ id: 6, roles: ['admin'], branch: 2 }, 'parent')).toBe(false)
   })
 })

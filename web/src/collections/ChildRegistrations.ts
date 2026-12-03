@@ -1,15 +1,17 @@
 import type { Access, CollectionConfig } from 'payload'
 
-import { isFullOwner, isParent } from '../access/roles'
+import { ownRecordsScope } from '../access/readScope'
+import { isFullOwner } from '../access/roles'
 import { fanOutRegistration } from '../hooks/fanOutRegistration'
 import { MAX_CHILD_NAME, MAX_PARENT_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
-const read: Access = ({ req }) => {
-  if (isFullOwner(req.user)) return true
-  if (isParent(req.user)) return { proposedParent: { equals: req.user!.id } }
-  return false
-}
+// Скоуп чтения — канон (access/readScope.ts, ownRecordsScope): владелец видит
+// всё, родитель — свои заявки (поле proposedParent), остальные — ничего.
+// Раньше правило было написано здесь своей копией; копия в Consents.ts была без
+// терминала (не-родителю отдавался фильтр вместо запрета) — значит, копия могла
+// разойтись и здесь.
+const read: Access = ({ req: { user } }) => ownRecordsScope(user, 'proposedParent')
 
 export const ChildRegistrations: CollectionConfig = {
   slug: 'child-registrations',
