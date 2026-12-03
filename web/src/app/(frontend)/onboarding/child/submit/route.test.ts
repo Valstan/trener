@@ -93,4 +93,40 @@ describe('onboarding/child/submit — заявка ребёнка', () => {
     expect(res.status).toBe(400)
     expect(find).not.toHaveBeenCalled()
   })
+
+  it('несуществующая дата рождения — 400 «плохой ввод», а не 409 «конфликт»', async () => {
+    // ПРОМТ КАРМАНА #1107: «2026-02-30» (30 февраля) проходил regex формы, а
+    // Payload такую дату не отвергает — запись падала и маршрут отвечал 409
+    // «конфликт», будто заявка уже есть. Теперь — 400, и до базы не доходим.
+    auth.mockResolvedValue({ user: applicant })
+
+    const res = await POST(post({ ...body, dateOfBirth: '2026-02-30' }))
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ ok: false })
+    expect(find).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('29 февраля не-високосного года — тоже 400 (2026 — не високосный)', async () => {
+    auth.mockResolvedValue({ user: applicant })
+
+    const res = await POST(post({ ...body, dateOfBirth: '2026-02-29' }))
+
+    expect(res.status).toBe(400)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('29 февраля високосного года — принимается (2024)', async () => {
+    auth.mockResolvedValue({ user: applicant })
+    find.mockResolvedValue({ docs: [] })
+    create.mockResolvedValue({ id: 11 })
+    update.mockResolvedValue({ id: 7 })
+
+    const res = await POST(post({ ...body, dateOfBirth: '2024-02-29' }))
+
+    expect(res.status).toBe(200)
+    const created = create.mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(created.data).toMatchObject({ dateOfBirth: '2024-02-29' })
+  })
 })

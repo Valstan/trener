@@ -6,7 +6,7 @@ import { getPayload } from 'payload'
 
 import { adminBranchId, branchGroupIds, isFullOwner } from '@/access/roles'
 import { branchChildrenWhere } from '@/lib/branchChildren'
-import { parseIdNumber } from '@/lib/clientInput'
+import { isRealClientDate, parseIdNumber } from '@/lib/clientInput'
 import { MAX_PAYMENT_NOTE, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { amountValid, paidRangeValid } from '@/lib/paymentInput'
 import { readJsonBody } from '@/lib/requestBody'
@@ -41,8 +41,12 @@ export const POST = async (req: Request): Promise<Response> => {
     // Раньше стояла проверка только «typeof number»: id 0 проходил и ребёнок не
     // находился (403/404) — клиентский мусор выглядел как отказ по делу.
     const playerId = parseIdNumber(parsed.playerId)
+    // «Оплачено по» — по канону (lib/clientInput.ts): дата разбирается И существует
+    // как календарная. Раньше стояла проверка только «new Date(…).getTime() не NaN»,
+    // а JS разбирает «2026-02-30» (30 февраля) в 2 марта — и такая дата доходила
+    // до БД, где её отвергала уже сама база.
     const paidUntil = typeof parsed.paidUntil === 'string' ? parsed.paidUntil : ''
-    if (playerId == null || !paidUntil || Number.isNaN(new Date(paidUntil).getTime())) {
+    if (playerId == null || !isRealClientDate(paidUntil)) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
     const paidFrom = typeof parsed.paidFrom === 'string' && parsed.paidFrom ? parsed.paidFrom : null

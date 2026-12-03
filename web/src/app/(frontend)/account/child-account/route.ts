@@ -4,7 +4,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
-import { parseIdParam } from '@/lib/clientInput'
+import { parseDateParam, parseIdParam } from '@/lib/clientInput'
 import { MAX_PLAYER_NAME, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
@@ -31,8 +31,11 @@ export const POST = async (req: Request): Promise<Response> => {
   const nameText = parseClientText(body.name, MAX_PLAYER_NAME)
   const login = typeof body.login === 'string' ? body.login.trim().toLowerCase() : ''
   const password = typeof body.password === 'string' ? body.password : ''
-  const dateOfBirth = typeof body.dateOfBirth === 'string' ? body.dateOfBirth : ''
-  if (playerId == null || !nameText.ok || !LOGIN_RE.test(login) || password.length < 8 || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
+  // Дата рождения — по канону (lib/clientInput.ts): строгая форма «YYYY-MM-DD» И
+  // календарная реальность. Раньше стоял только regex формы, а «2026-02-30» (30
+  // февраля) проходил и доходил до БД: Payload такую дату не отвергает.
+  const dateOfBirth = parseDateParam(body.dateOfBirth)
+  if (playerId == null || !nameText.ok || !LOGIN_RE.test(login) || password.length < 8 || !dateOfBirth) {
     return NextResponse.json(
       nameText.ok ? { ok: false } : clientTextBadInput(nameText.problem, nameText.max),
       { status: 400 },

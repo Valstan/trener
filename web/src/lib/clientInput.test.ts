@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseIdNumber, parseIdParam, parseMonthParam } from './clientInput'
+import { isRealClientDate, parseDateParam, parseIdNumber, parseIdParam, parseMonthParam } from './clientInput'
 
 // Юнит-тест канона «разбор клиентского ввода» (web/src/lib/clientInput.ts).
 //
@@ -122,5 +122,72 @@ describe('канон разбора месяца (parseMonthParam)', () => {
     expect(parseMonthParam(null)).toBeNull()
     expect(parseMonthParam(undefined)).toBeNull()
     expect(parseMonthParam(202601)).toBeNull()
+  })
+})
+
+describe('канон разбора календарной даты (parseDateParam)', () => {
+  it('«YYYY-MM-DD» принимается', () => {
+    expect(parseDateParam('2015-04-01')).toBe('2015-04-01')
+    expect(parseDateParam('2026-07-20')).toBe('2026-07-20')
+    expect(parseDateParam(' 2026-07-20 ')).toBe('2026-07-20')
+  })
+
+  it('29 февраля — по календарю (2024 високосный, 2026 нет)', () => {
+    // Месяц проверялся по номеру (parseMonthParam), а ДЕНЬ по календарю не
+    // проверял никто: JS разбирает «2026-02-29» в 1 марта, и дата рождения
+    // тихо менялась на другой день.
+    expect(parseDateParam('2024-02-29')).toBe('2024-02-29')
+    expect(parseDateParam('2026-02-29')).toBeNull()
+  })
+
+  it('несуществующие даты отвергаются', () => {
+    // Главный дефект: «2026-02-30» проходил regex формы, а Payload такую дату
+    // не отвергает (его проверка — !isNaN(Date.parse(value)), а это не NaN).
+    expect(parseDateParam('2026-02-30')).toBeNull()
+    expect(parseDateParam('2026-04-31')).toBeNull()
+    expect(parseDateParam('2026-06-31')).toBeNull()
+    expect(parseDateParam('2026-09-31')).toBeNull()
+    expect(parseDateParam('2026-11-31')).toBeNull()
+    expect(parseDateParam('2026-13-01')).toBeNull()
+    expect(parseDateParam('2026-00-10')).toBeNull()
+    expect(parseDateParam('2026-01-00')).toBeNull()
+    expect(parseDateParam('2026-01-32')).toBeNull()
+  })
+
+  it('мусор и не-строка отвергаются', () => {
+    expect(parseDateParam('2015-4-1')).toBeNull()
+    expect(parseDateParam('01.04.2015')).toBeNull()
+    expect(parseDateParam('2015-04-01T10:00')).toBeNull()
+    expect(parseDateParam('')).toBeNull()
+    expect(parseDateParam(null)).toBeNull()
+    expect(parseDateParam(undefined)).toBeNull()
+    expect(parseDateParam(20150401)).toBeNull()
+    expect(parseDateParam(new Date())).toBeNull()
+  })
+})
+
+describe('канон календарной реальности клиентской даты (isRealClientDate)', () => {
+  it('разбираемая существующая дата — принимается (любая форма)', () => {
+    expect(isRealClientDate('2026-07-20T10:00')).toBe(true)
+    expect(isRealClientDate('2026-07-20T07:00:00.000Z')).toBe(true)
+    expect(isRealClientDate('2026-07-20')).toBe(true)
+    expect(isRealClientDate('2024-02-29T10:00')).toBe(true)
+  })
+
+  it('несуществующая дата отвергается — а не уезжает на соседний месяц', () => {
+    // new Date('2026-02-30T18:00') → 2026-03-02T15:00Z: тренировка на 30 февраля
+    // молча создавалась на 2 марта, и пуши родителям уходили на другую дату.
+    expect(isRealClientDate('2026-02-30T18:00')).toBe(false)
+    expect(isRealClientDate('2026-02-30')).toBe(false)
+    expect(isRealClientDate('2026-02-29T18:00')).toBe(false)
+    expect(isRealClientDate('2026-13-01T18:00')).toBe(false)
+  })
+
+  it('мусор и не-строка отвергаются', () => {
+    expect(isRealClientDate('мусор')).toBe(false)
+    expect(isRealClientDate('')).toBe(false)
+    expect(isRealClientDate(null)).toBe(false)
+    expect(isRealClientDate(undefined)).toBe(false)
+    expect(isRealClientDate(new Date())).toBe(false)
   })
 })

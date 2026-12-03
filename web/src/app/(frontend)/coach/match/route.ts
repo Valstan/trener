@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { isCoach, isOwner } from '@/access/roles'
-import { parseIdNumber } from '@/lib/clientInput'
+import { isRealClientDate, parseIdNumber } from '@/lib/clientInput'
 import {
   MAX_MATCH_LOCATION,
   MAX_MATCH_NOTE,
@@ -66,12 +66,16 @@ export const POST = async (req: Request): Promise<Response> => {
     // `true` → 1, `[3]` → 3. Теперь такой ввод — 400 «плохой ввод».
     const scoreOur = hasScore ? parseMatchScore(parsed.scoreOur) : null
     const scoreOpponent = hasScore ? parseMatchScore(parsed.scoreOpponent) : null
+    // Дата матча — по канону (lib/clientInput.ts): разбирается И существует как
+    // календарная. Раньше стояла проверка только «Date.parse не NaN», а JS
+    // разбирает «2026-02-30» (30 февраля) в 2 марта: такая дата доходила до БД, и
+    // мусорный ввод выглядел как 500 «ошибка сервера», а не как 400 «плохой ввод».
+    const matchDateReal = isRealClientDate(matchDate)
 
     if (
       groupId == null ||
       !opponentText.ok ||
-      !matchDate ||
-      Number.isNaN(Date.parse(matchDate)) ||
+      !matchDateReal ||
       (hasScore && (scoreOur == null || scoreOpponent == null))
     ) {
       return NextResponse.json(
