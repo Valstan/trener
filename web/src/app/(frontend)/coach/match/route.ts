@@ -7,7 +7,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { isCoach, isOwner } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
 import { groupChildren } from '@/lib/groupChildren'
-import { isValidMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
+import { parseMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -43,16 +43,19 @@ export const POST = async (req: Request): Promise<Response> => {
     const note = typeof parsed.note === 'string' ? parsed.note.trim() : ''
     // Счёт парой или никак: «есть» = хоть одно поле прислано непустым.
     const hasScore = parsed.scoreOur != null || parsed.scoreOpponent != null
-    const scoreOur = hasScore ? Number(parsed.scoreOur) : null
-    const scoreOpponent = hasScore ? Number(parsed.scoreOpponent) : null
+    // Счёт — по канону (lib/matches.ts): только число, целое, 0..999. Раньше стояло
+    // `Number(parsed.scoreOur)`, и клиентский мусор молча становился счётом:
+    // `""` → 0, `null` → 0 (в паре с живым числом — «счёт 0:2» из половины мусора),
+    // `true` → 1, `[3]` → 3. Теперь такой ввод — 400 «плохой ввод».
+    const scoreOur = hasScore ? parseMatchScore(parsed.scoreOur) : null
+    const scoreOpponent = hasScore ? parseMatchScore(parsed.scoreOpponent) : null
 
     if (
       groupId == null ||
       !opponent ||
       !matchDate ||
       Number.isNaN(Date.parse(matchDate)) ||
-      (hasScore &&
-        (!isValidMatchScore(scoreOur as number) || !isValidMatchScore(scoreOpponent as number)))
+      (hasScore && (scoreOur == null || scoreOpponent == null))
     ) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }

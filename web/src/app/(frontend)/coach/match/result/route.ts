@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server'
 import { isCoach, isOwner } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
 import { groupChildren } from '@/lib/groupChildren'
-import { isValidMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
+import { parseMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
@@ -32,14 +32,15 @@ export const POST = async (req: Request): Promise<Response> => {
     // Раньше стояла проверка только «typeof number»: id 0 доходил до базы и выглядел
     // как «нет такого матча» (404), а не как «плохой ввод».
     const matchId = parseIdNumber(parsed.matchId)
-    const scoreOur = Number(parsed.scoreOur)
-    const scoreOpponent = Number(parsed.scoreOpponent)
+    // Счёт — по канону (lib/matches.ts): только число, целое, 0..999. Раньше стояло
+    // `Number(parsed.scoreOur)`, и клиентский мусор молча становился счётом:
+    // `null` → 0 (матч из расписания получал 0:0 и становился «сыгранным», а
+    // родителям уходил пуш «появился счёт»), `""` → 0, `true` → 1, `[3]` → 3.
+    // Теперь такой ввод — 400 «плохой ввод».
+    const scoreOur = parseMatchScore(parsed.scoreOur)
+    const scoreOpponent = parseMatchScore(parsed.scoreOpponent)
     // Правило «счёт корректен» — общий канон (lib/matches.ts).
-    if (
-      matchId == null ||
-      !isValidMatchScore(scoreOur) ||
-      !isValidMatchScore(scoreOpponent)
-    ) {
+    if (matchId == null || scoreOur == null || scoreOpponent == null) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 

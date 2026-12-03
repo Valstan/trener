@@ -91,22 +91,63 @@ export const resolveMatchViews = async (
 // мог унаследовать не тот диапазон. Теперь правило одно здесь, а маршруты его
 // читают.
 //
-// ЧТО НЕ МЕНЯЕТСЯ: и диапазоны, и «тихое отбрасывание» строк, которые правилам
-// не соответствуют (не 400 — гонка «ребёнка перевели» не должна ронять
-// сохранение матча), и порядок обхода списка.
+// ГРАНИЦЫ — числа КАНОНА, а не литералы в потребителях. Их читают:
+//   • маршруты (разбор клиентского ввода);
+//   • коллекция `matches` (админка и REST — второй путь записи того же счёта:
+//     раньше верхней границы там не было вовсе, и через REST можно было
+//     записать счёт 100000);
+//   • клиентские формы (подсказка полю ввода: `max` у input'а).
+//
+// ЧТО НЕ МЕНЯЕТСЯ: сами диапазоны (счёт 0..999, гол 1..99), «тихое отбрасывание»
+// строк, которые правилам не соответствуют (не 400 — гонка «ребёнка перевели» не
+// должна ронять сохранение матча), и порядок обхода списка.
+//
+// ЧТО МЕНЯЕТСЯ (дефект, а не «на вкус»): форма приёма значения. Счёт и число голов
+// принимаются ТОЛЬКО как число — неявного приведения JS больше нет. Клиентские формы
+// шлют числа, поэтому для валидного ввода поведение прежнее.
 
 /** Максимальный счёт матча — страховка от мусора в теле запроса. */
-const MAX_MATCH_SCORE = 999
+export const MAX_MATCH_SCORE = 999
 
 /** Минимальное число голов у одного автора в одном матче. */
-const MIN_SCORER_GOALS = 1
+export const MIN_SCORER_GOALS = 1
 
 /** Максимальное число голов у одного автора в одном матче. */
-const MAX_SCORER_GOALS = 99
+export const MAX_SCORER_GOALS = 99
 
-/** Корректен ли счёт матча: целое от 0 до MAX_MATCH_SCORE. */
-export const isValidMatchScore = (n: number): boolean =>
-  Number.isInteger(n) && n >= 0 && n <= MAX_MATCH_SCORE
+/**
+ * Счёт матча из клиентского ввода — только ЧИСЛО, целое, 0..MAX_MATCH_SCORE.
+ *
+ * Неявное приведение JS — источник дефекта, а не способ передать счёт:
+ * `Number(null)` = 0, `Number('')` = 0, `Number(true)` = 1, `Number([3])` = 3.
+ * Раньше счёт читался как `Number(parsed.scoreOur)`, и мусор молча становился
+ * счётом: в `/coach/match/result` тело `{"scoreOur": null}` писало матчу 0:0 —
+ * матч из расписания становился «сыгранным», а `fanOutMatchChange` слал
+ * родителям пуш «появился счёт»; `{"scoreOur": true}` — счёт 1:1.
+ *
+ * @returns счёт либо null — «это не счёт».
+ */
+export const parseMatchScore = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_MATCH_SCORE
+    ? value
+    : null
+
+/**
+ * Число голов одного автора — только ЧИСЛО, целое, MIN..MAX.
+ *
+ * Раньше читалось как `Number(row.goals)`: `goals: true` становилось одним голом,
+ * `goals: [3]` — тремя, а `goals: "3"` проходило строкой. Тип значения в теле
+ * запроса — часть контракта (как в каноне разбора клиентского ввода).
+ *
+ * @returns число голов либо null — «это не число голов».
+ */
+export const parseScorerGoals = (value: unknown): number | null =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= MIN_SCORER_GOALS &&
+  value <= MAX_SCORER_GOALS
+    ? value
+    : null
 
 /** Строка «автор гола» в том виде, как её присылает клиент. */
 type ScorerInput = { playerId?: unknown; goals?: unknown }
@@ -134,9 +175,12 @@ export const parseMatchScorers = (raw: unknown, validPlayerIds: ReadonlySet<numb
     // гол, которого ему никто не забивал.
     const player = parseIdParam(row.playerId)
     if (player == null) continue
-    const goals = Number(row.goals)
+    // Число голов — по канону: только число в диапазоне. Раньше стояло
+    // `Number(row.goals)`: `true` превращался в один гол, `[3]` — в три, а строка
+    // «3» проходила как число.
+    const goals = parseScorerGoals(row.goals)
+    if (goals == null) continue
     if (!validPlayerIds.has(player)) continue
-    if (!Number.isInteger(goals) || goals < MIN_SCORER_GOALS || goals > MAX_SCORER_GOALS) continue
     out.push({ player, goals })
   }
   return out
@@ -164,7 +208,11 @@ export const validateScorersGroup = (
     const playerId = relId(row?.player)
     if (playerId == null) continue
     const playerGroup = playerGroupById.get(playerId) ?? null
-    if (Number(playerGroup) !== groupId) {
+    // Ребёнок без группы (или с группой, которой нет) — не может забить в матче
+    // этой группы. Раньше здесь стояло `Number(playerGroup) !== groupId`, и
+    // `Number(null)` = 0 сравнивалось с id группы: отсутствие группы выглядело
+    // как «группа 0», а не как «группы нет».
+    if (playerGroup == null || playerGroup !== groupId) {
       return 'Гол может забить только ребёнок из группы этого матча.'
     }
   }

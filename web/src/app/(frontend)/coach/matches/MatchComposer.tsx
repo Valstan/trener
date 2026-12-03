@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useMemo, useState } from 'react'
 
 import { ScorersEditor, type PlayerOption, type ScorerRow } from './ScorersEditor'
+import { MAX_MATCH_SCORE } from '@/lib/matches'
 
 type GroupOption = { id: number; name: string }
 
@@ -175,7 +176,7 @@ export const MatchComposer = ({
                 className="input"
                 type="number"
                 min={0}
-                max={999}
+                max={MAX_MATCH_SCORE}
                 value={scoreOur}
                 onChange={(e) => setScoreOur(Math.max(0, Number(e.target.value) || 0))}
               />
@@ -187,7 +188,7 @@ export const MatchComposer = ({
                 className="input"
                 type="number"
                 min={0}
-                max={999}
+                max={MAX_MATCH_SCORE}
                 value={scoreOpponent}
                 onChange={(e) => setScoreOpponent(Math.max(0, Number(e.target.value) || 0))}
               />

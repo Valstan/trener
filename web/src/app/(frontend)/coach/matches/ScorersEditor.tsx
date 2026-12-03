@@ -2,6 +2,8 @@
 
 import React from 'react'
 
+import { MAX_SCORER_GOALS, MIN_SCORER_GOALS } from '@/lib/matches'
+
 export type PlayerOption = { id: number; name: string }
 export type ScorerRow = { playerId: number; goals: number }
 
@@ -52,8 +54,8 @@ export const ScorersEditor = ({
               <input
                 className="input"
                 type="number"
-                min={1}
-                max={99}
+                min={MIN_SCORER_GOALS}
+                max={MAX_SCORER_GOALS}
                 style={{ width: '4.5rem' }}
                 value={s.goals}
                 onChange={(e) => updateScorer(i, { goals: Math.max(1, Number(e.target.value) || 1) })}

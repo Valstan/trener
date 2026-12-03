@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { ScorersEditor, type PlayerOption, type ScorerRow } from './ScorersEditor'
+import { MAX_MATCH_SCORE } from '@/lib/matches'
 
 // Форма «внести результат» под карточкой будущего матча (п.10): счёт + авторы голов →
 // POST /coach/match/result. Свёрнута в кнопку, чтобы расписание не пестрело формами.
@@ -56,7 +57,7 @@ export const ResultEntry = ({ matchId, players }: { matchId: number; players: Pl
             className="input"
             type="number"
             min={0}
-            max={999}
+            max={MAX_MATCH_SCORE}
             value={scoreOur}
             onChange={(e) => setScoreOur(Math.max(0, Number(e.target.value) || 0))}
           />
@@ -68,7 +69,7 @@ export const ResultEntry = ({ matchId, players }: { matchId: number; players: Pl
             className="input"
             type="number"
             min={0}
-            max={999}
+            max={MAX_MATCH_SCORE}
             value={scoreOpponent}
             onChange={(e) => setScoreOpponent(Math.max(0, Number(e.target.value) || 0))}
           />
