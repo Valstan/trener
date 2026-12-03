@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { MAX_CHAT_TOPIC_TITLE } from '@/lib/clientText'
+
 type Option = { id: number; name: string }
 
 export const TopicComposer = ({ groups, branches, canSchool }: { groups: Option[]; branches: Option[]; canSchool: boolean }) => {
@@ -30,7 +32,7 @@ export const TopicComposer = ({ groups, branches, canSchool }: { groups: Option[
     {scope === 'group' && <div className="field"><label htmlFor="chat-group">Группа</label><select id="chat-group" className="select" value={groupId} onChange={(event) => setGroupId(Number(event.target.value))}>{groups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>}
     {scope === 'branch' && <div className="field"><label htmlFor="chat-branch">Филиал</label><select id="chat-branch" className="select" value={branchId} onChange={(event) => setBranchId(Number(event.target.value))}>{branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></div>}
     {scope === 'group' && <div className="field"><label htmlFor="chat-room">Комната</label><select id="chat-room" className="select" value={room} onChange={(event) => setRoom(event.target.value === 'children' ? 'children' : 'adults')}><option value="adults">Взрослая</option><option value="children">Детская</option></select></div>}
-    <div className="field"><label htmlFor="chat-title">Название</label><input id="chat-title" className="input" maxLength={120} required value={title} onChange={(event) => setTitle(event.target.value)} /></div>
+    <div className="field"><label htmlFor="chat-title">Название</label><input id="chat-title" className="input" maxLength={MAX_CHAT_TOPIC_TITLE} required value={title} onChange={(event) => setTitle(event.target.value)} /></div>
     <div className="row"><button className="btn btn-primary" disabled={busy} type="submit">Создать</button><button className="btn btn-ghost" type="button" onClick={() => setOpen(false)}>Отмена</button></div>{error && <p className="error-text">{error}</p>}
   </form>
 }

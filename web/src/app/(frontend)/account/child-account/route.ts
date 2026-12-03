@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
+import { MAX_PLAYER_NAME, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -23,13 +24,21 @@ export const POST = async (req: Request): Promise<Response> => {
   // (404 «нет такого ребёнка»), а `true` превращался в id 1 — клиентский мусор
   // выглядел как «записи нет».
   const playerId = parseIdParam(body.playerId)
-  const name = typeof body.name === 'string' ? body.name.trim() : ''
+  // Имя ребёнка — по канону (lib/clientText.ts). Раньше маршрут проверял только
+  // «непусто», и имя длиннее границы поля players.name роняло ВСЮ запись:
+  // payload.update бросал валидацию поля, и маршрут отвечал 409 — родитель видел
+  // «не получилось», хотя дело было в длине имени.
+  const nameText = parseClientText(body.name, MAX_PLAYER_NAME)
   const login = typeof body.login === 'string' ? body.login.trim().toLowerCase() : ''
   const password = typeof body.password === 'string' ? body.password : ''
   const dateOfBirth = typeof body.dateOfBirth === 'string' ? body.dateOfBirth : ''
-  if (playerId == null || !name || !LOGIN_RE.test(login) || password.length < 8 || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
-    return NextResponse.json({ ok: false }, { status: 400 })
+  if (playerId == null || !nameText.ok || !LOGIN_RE.test(login) || password.length < 8 || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
+    return NextResponse.json(
+      nameText.ok ? { ok: false } : clientTextBadInput(nameText.problem, nameText.max),
+      { status: 400 },
+    )
   }
+  const name = nameText.value
 
   const owned = await payload.find({
     collection: 'players',

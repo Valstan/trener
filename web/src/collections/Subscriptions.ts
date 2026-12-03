@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig, Where } from 'payload'
+import { MAX_PAYMENT_NOTE } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import {
@@ -170,7 +171,7 @@ export const Subscriptions: CollectionConfig = {
       name: 'note',
       type: 'text',
       label: 'Заметка',
-      maxLength: 200,
+      maxLength: MAX_PAYMENT_NOTE,
       admin: {
         description: 'Например: «перенос из-за болезни», «скидка на второго ребёнка».',
       },

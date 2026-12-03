@@ -4,6 +4,7 @@
 // родителя (опционально). Всё лишнее отбрасывается ЗДЕСЬ — 152-ФЗ-минимизация:
 // даже если директор вставил таблицу с датами рождения, дальше парсера они не уходят.
 
+import { MAX_PLAYER_NAME } from '@/lib/clientText'
 import { looksLikeEmail } from '@/lib/emailAddress'
 
 // Проверка адреса родителя — общий канон (web/src/lib/emailAddress.ts): нестрогая,
@@ -14,7 +15,10 @@ import { looksLikeEmail } from '@/lib/emailAddress'
 export const MAX_IMPORT_TEXT_BYTES = 128 * 1024
 export const APPLY_ROW_LIMIT = 50
 const MAX_ROWS = 400
-const MAX_NAME = 100 // лимит поля players.name
+// Граница имени ребёнка — по канону (lib/clientText.ts): то же число, что и
+// `maxLength` поля players.name в коллекции. Раньше лимит был продублирован
+// здесь литералом — и число могло разъехаться с полем.
+const MAX_NAME = MAX_PLAYER_NAME
 
 // trim + схлопывание пробелов: «  Иванов   Пётр » → «Иванов Пётр». Та же
 // нормализация (плюс lower) — в ключах дедупа здесь и в importPlayers.

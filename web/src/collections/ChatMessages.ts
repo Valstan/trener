@@ -1,4 +1,5 @@
 import type { CollectionConfig } from 'payload'
+import { MAX_CHAT_MESSAGE_BODY, MAX_USER_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { readChatScope } from '../access/chatScope'
@@ -100,7 +101,7 @@ export const ChatMessages: CollectionConfig = {
       name: 'authorName',
       type: 'text',
       label: 'Имя автора',
-      maxLength: 120,
+      maxLength: MAX_USER_NAME,
       admin: { readOnly: true, description: 'Снимок имени на момент отправки — переписка переживает удаление аккаунта.' },
     },
     {
@@ -120,7 +121,7 @@ export const ChatMessages: CollectionConfig = {
       type: 'textarea',
       label: 'Сообщение',
       required: true,
-      maxLength: 2000,
+      maxLength: MAX_CHAT_MESSAGE_BODY,
     },
   ],
   timestamps: true,

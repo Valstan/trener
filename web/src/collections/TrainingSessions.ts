@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig } from 'payload'
+import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
@@ -98,7 +99,7 @@ export const TrainingSessions: CollectionConfig = {
       name: 'location',
       type: 'text',
       label: 'Место проведения',
-      maxLength: 200,
+      maxLength: MAX_SESSION_LOCATION,
     },
     {
       name: 'status',
@@ -120,7 +121,7 @@ export const TrainingSessions: CollectionConfig = {
       name: 'note',
       type: 'textarea',
       label: 'Заметка тренера',
-      maxLength: 500,
+      maxLength: MAX_SESSION_NOTE,
     },
     // ─── Diff-трекинг изменения (заполняет хук trackSessionChange, PR5) ──────────
     // Служебные поля: фиксируют ЧТО и КОГДА реально изменилось, чтобы фан-аут

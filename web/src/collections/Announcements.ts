@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig, Where } from 'payload'
+import { MAX_ANNOUNCEMENT_BODY, MAX_ANNOUNCEMENT_TITLE } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 import { relId } from '@/lib/relId'
 
@@ -204,14 +205,14 @@ export const Announcements: CollectionConfig = {
       type: 'text',
       label: 'Заголовок',
       required: true,
-      maxLength: 140,
+      maxLength: MAX_ANNOUNCEMENT_TITLE,
     },
     {
       name: 'body',
       type: 'textarea',
       label: 'Текст',
       required: true,
-      maxLength: 2000,
+      maxLength: MAX_ANNOUNCEMENT_BODY,
       admin: {
         description: '152-ФЗ: массовая рассылка — без персональных данных детей в тексте.',
       },

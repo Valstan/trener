@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE } from '@/lib/clientText'
+
 export type SessionForEdit = {
   id: number
   startDate: string
@@ -126,7 +128,7 @@ export const SessionEditor = ({ session }: { session: SessionForEdit }) => {
         className="input"
         type="text"
         placeholder="Место проведения"
-        maxLength={200}
+        maxLength={MAX_SESSION_LOCATION}
         value={location}
         onChange={(e) => setLocation(e.target.value)}
       />
@@ -134,7 +136,7 @@ export const SessionEditor = ({ session }: { session: SessionForEdit }) => {
       <textarea
         className="textarea"
         placeholder="Заметка тренера"
-        maxLength={500}
+        maxLength={MAX_SESSION_NOTE}
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />

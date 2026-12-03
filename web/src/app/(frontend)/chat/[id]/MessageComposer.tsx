@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { MAX_CHAT_MESSAGE_BODY } from '@/lib/clientText'
+
 // Форма реплики в тему (M9). Отправка — по кнопке; Enter переносит строку, а не шлёт:
 // на телефоне отправка по Enter обрывает сообщение на середине мысли чаще, чем помогает.
 export const MessageComposer = ({ topicId }: { topicId: number }) => {
@@ -43,7 +45,7 @@ export const MessageComposer = ({ topicId }: { topicId: number }) => {
       <textarea
         className="textarea"
         rows={3}
-        maxLength={2000}
+        maxLength={MAX_CHAT_MESSAGE_BODY}
         placeholder="Написать в тему…"
         value={body}
         onChange={(e) => setBody(e.target.value)}

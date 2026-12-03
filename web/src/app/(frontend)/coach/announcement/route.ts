@@ -6,6 +6,12 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { adminBranchId, isCoach, isFullOwner, isOwner } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
+import {
+  MAX_ANNOUNCEMENT_BODY,
+  MAX_ANNOUNCEMENT_TITLE,
+  clientTextBadInput,
+  parseClientText,
+} from '@/lib/clientText'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -34,9 +40,20 @@ export const POST = async (req: Request): Promise<Response> => {
     const branchIds = parsed.branchIds
     const pinned = parsed.pinned
 
-    const titleStr = typeof title === 'string' ? title.trim() : ''
-    const bodyStr = typeof body === 'string' ? body.trim() : ''
-    if (!titleStr || !bodyStr) return NextResponse.json({ ok: false }, { status: 400 })
+    // Текст объявления — по канону (lib/clientText.ts): границы объявлены в
+    // коллекции, в клиентской форме и здесь — в одном месте. Раньше маршрут
+    // проверял только «непусто» (`typeof title === 'string' ? title.trim() : ''`),
+    // и слишком длинный заголовок ловился валидацией Payload: 400 с ВНУТРЕННИМ
+    // английским текстом («The following field is invalid: …») — клиентский мусор
+    // выглядел как «ошибка сервера». Теперь это 400 «плохой ввод».
+    const titleText = parseClientText(title, MAX_ANNOUNCEMENT_TITLE)
+    if (!titleText.ok) {
+      return NextResponse.json(clientTextBadInput(titleText.problem, titleText.max), { status: 400 })
+    }
+    const bodyText = parseClientText(body, MAX_ANNOUNCEMENT_BODY)
+    if (!bodyText.ok) {
+      return NextResponse.json(clientTextBadInput(bodyText.problem, bodyText.max), { status: 400 })
+    }
 
     // Охват (M5 PR-C): сеть и закреп — только ЖИВОЙ владелец; филиал — живой владелец любой,
     // admin/демо-владелец — только свой (adminBranchId); тренеру — группа как раньше.
@@ -77,8 +94,8 @@ export const POST = async (req: Request): Promise<Response> => {
         group: scopeStr === 'group' ? (groupId as number) : null,
         branches: branchList.length ? branchList : null,
         pinned: pinned === true,
-        title: titleStr,
-        body: bodyStr,
+        title: titleText.value,
+        body: bodyText.value,
         triggersPush: triggersPush === true,
         publishedAt: new Date().toISOString(),
       },

@@ -4,6 +4,7 @@
 // у родителей: ссылка на email.
 
 import { parseIdNumber } from '@/lib/clientInput'
+import { MAX_USER_NAME, requiredClientText } from '@/lib/clientText'
 import { looksLikeEmail } from '@/lib/emailAddress'
 
 export type StaffInviteInput = {
@@ -16,8 +17,6 @@ export type StaffInviteInput = {
   groupIds: number[]
 }
 
-const MAX_NAME = 120
-
 // Проверка адреса — общий канон (web/src/lib/emailAddress.ts): намеренно нестрогая,
 // единственный смысл — не пустить в очередь отправки заведомый мусор. Настоящая
 // проверка адреса — само письмо, которое или дойдёт, или нет.
@@ -29,8 +28,11 @@ export const parseStaffInvite = (raw: unknown): StaffInviteInput | null => {
   const email = typeof r.email === 'string' ? r.email.trim().toLowerCase() : ''
   if (!looksLikeEmail(email)) return null
 
-  const name = typeof r.name === 'string' ? r.name.trim().slice(0, MAX_NAME) : ''
-  if (!name) return null
+  // Имя — по канону (lib/clientText.ts): непустое и в границе. Раньше здесь стояло
+  // `r.name.trim().slice(0, MAX_NAME)` — молчаливое усечение: приглашение уходило
+  // с обрезанным именем, и никто об этом не узнавал.
+  const name = requiredClientText(r.name, MAX_USER_NAME)
+  if (name == null) return null
 
   const role = r.role === 'admin' ? 'admin' : r.role === 'coach' ? 'coach' : null
   if (!role) return null

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useMemo, useState } from 'react'
 
 import { MAX_OCCURRENCES, WEEKDAY_LABELS, expandWeekly } from '@/lib/repeatSchedule'
+import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE } from '@/lib/clientText'
 
 type GroupOption = { id: number; name: string }
 
@@ -160,7 +161,7 @@ export const SessionComposer = ({ groups }: { groups: GroupOption[] }) => {
           className="input"
           type="text"
           placeholder="например, Стадион «Юность», поле 1"
-          maxLength={200}
+          maxLength={MAX_SESSION_LOCATION}
           value={location}
           onChange={(e) => setLocation(e.target.value)}
         />
@@ -211,7 +212,7 @@ export const SessionComposer = ({ groups }: { groups: GroupOption[] }) => {
       <textarea
         className="textarea"
         placeholder="Заметка тренера (необязательно)"
-        maxLength={500}
+        maxLength={MAX_SESSION_NOTE}
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />

@@ -6,6 +6,13 @@ import { isParent } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { isStaffUser } from '@/lib/authorRole'
 import { parseIdParam } from '@/lib/clientInput'
+import {
+  MAX_PAYMENT_MESSAGE_BODY,
+  MAX_USER_NAME,
+  clipText,
+  clientTextBadInput,
+  parseClientText,
+} from '@/lib/clientText'
 import { parentBranchIds } from '@/lib/paymentBranch'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -17,8 +24,13 @@ export const POST = async (req: Request): Promise<Response> => {
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const raw = await readJsonBody(req)
-    const body = typeof raw.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
-    if (!body) return NextResponse.json({ ok: false }, { status: 400 })
+    // Текст сообщения — по канону (lib/clientText.ts). Раньше здесь стояло
+    // `raw.body.trim().slice(0, 2000)`: ТИХОЕ усечение — отправитель видел
+    // «отправлено», а бухгалтерия читала обрезанное сообщение без хвоста.
+    const bodyText = parseClientText(raw.body, MAX_PAYMENT_MESSAGE_BODY)
+    if (!bodyText.ok) {
+      return NextResponse.json(clientTextBadInput(bodyText.problem, bodyText.max), { status: 400 })
+    }
 
     // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
     // Раньше стояла проверка только «isInteger»: id 0 проходил и нить не находилась,
@@ -66,8 +78,13 @@ export const POST = async (req: Request): Promise<Response> => {
     const now = new Date().toISOString()
     // authorName: имя, а не email — email сотрудника попадал в НЕИЗМЕНЯЕМОЕ
     // сообщение, видимое родителю, у любого сотрудника без имени.
-    const authorName = user.name?.trim() || (isStaff ? 'Бухгалтерия школы' : 'Родитель')
-    await payload.create({ collection: 'payment-messages', data: { thread: thread.id, author: user.id, authorName, authorRole: isStaff ? 'staff' : 'parent', body }, user, overrideAccess: true })
+    // Снимок обрезан по своей границе (lib/clientText.ts): users.name без границы,
+    // а снимок — с границей 120, и длинное имя роняло запись на валидации поля.
+    const authorName = clipText(
+      user.name?.trim() || (isStaff ? 'Бухгалтерия школы' : 'Родитель'),
+      MAX_USER_NAME,
+    )
+    await payload.create({ collection: 'payment-messages', data: { thread: thread.id, author: user.id, authorName, authorRole: isStaff ? 'staff' : 'parent', body: bodyText.value }, user, overrideAccess: true })
     await payload.update({ collection: 'payment-threads', id: thread.id, data: { lastMessageAt: now }, overrideAccess: true })
     return NextResponse.json({ ok: true, threadId: thread.id })
   } catch (err) {

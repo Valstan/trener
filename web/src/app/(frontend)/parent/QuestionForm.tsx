@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react'
 
+import { MAX_QUESTION_BODY } from '@/lib/clientText'
+
 type GroupOption = { id: number; name: string }
 
 // «Вопрос тренеру» (M3-PR11, суррогат чата). Родитель выбирает группу (своих детей) и
@@ -62,7 +64,7 @@ export const QuestionForm = ({ groups }: { groups: GroupOption[] }) => {
       <textarea
         className="textarea"
         placeholder="Ваш вопрос тренеру"
-        maxLength={1000}
+        maxLength={MAX_QUESTION_BODY}
         value={body}
         onChange={(e) => setBody(e.target.value)}
       />

@@ -3,6 +3,12 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isPending } from '@/access/roles'
+import {
+  MAX_CHILD_NAME,
+  MAX_PARENT_NAME,
+  clientTextBadInput,
+  parseClientText,
+} from '@/lib/clientText'
 import { readJsonBody } from '@/lib/requestBody'
 
 export const POST = async (req: Request): Promise<Response> => {
@@ -11,10 +17,21 @@ export const POST = async (req: Request): Promise<Response> => {
   // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
   // объект, и маршрут сам отвечает 400 «плохой ввод».
   const body = await readJsonBody(req)
-  const childName = typeof body.childName === 'string' ? body.childName.trim().slice(0, 120) : ''
-  const parentName = typeof body.parentName === 'string' ? body.parentName.trim().slice(0, 120) : ''
+  // Имена — по канону (lib/clientText.ts). Раньше здесь стояло
+  // `body.childName.trim().slice(0, 120)`: ТИХОЕ усечение — родителю показывали
+  // обрезанное имя ребёнка, и он этого не замечал.
+  const childNameText = parseClientText(body.childName, MAX_CHILD_NAME)
+  if (!childNameText.ok) {
+    return NextResponse.json(clientTextBadInput(childNameText.problem, childNameText.max), { status: 400 })
+  }
+  const parentNameText = parseClientText(body.parentName, MAX_PARENT_NAME)
+  if (!parentNameText.ok) {
+    return NextResponse.json(clientTextBadInput(parentNameText.problem, parentNameText.max), { status: 400 })
+  }
+  const childName = childNameText.value
+  const parentName = parentNameText.value
   const dateOfBirth = typeof body.dateOfBirth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dateOfBirth) ? body.dateOfBirth : ''
-  if (!childName || !parentName || !dateOfBirth) return NextResponse.json({ ok: false }, { status: 400 })
+  if (!dateOfBirth) return NextResponse.json({ ok: false }, { status: 400 })
   try {
     // Повторная подача после отклонения: account unique — отклонённую запись
     // обновляем (новые данные, снова owner_review), а не плодим вторую.

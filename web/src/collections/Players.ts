@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig, Where } from 'payload'
+import { MAX_PLAYER_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
@@ -86,7 +87,7 @@ export const Players: CollectionConfig = {
       type: 'text',
       label: 'Имя ребёнка',
       required: true,
-      maxLength: 100,
+      maxLength: MAX_PLAYER_NAME,
     },
     {
       name: 'dateOfBirth',

@@ -1,4 +1,5 @@
 import type { CollectionConfig } from 'payload'
+import { MAX_CHAT_TOPIC_TITLE } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { readChatScope } from '../access/chatScope'
@@ -81,7 +82,7 @@ export const ChatTopics: CollectionConfig = {
       type: 'text',
       label: 'Тема',
       required: true,
-      maxLength: 120,
+      maxLength: MAX_CHAT_TOPIC_TITLE,
       admin: { description: 'О чём разговор — например, «Едем на соревнования 12 сентября».' },
     },
     {

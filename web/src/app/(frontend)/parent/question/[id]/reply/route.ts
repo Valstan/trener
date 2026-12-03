@@ -6,6 +6,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { isParent } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
+import { MAX_REPLY_BODY, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
@@ -35,9 +36,13 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const parsed = await readJsonBody(req)
-    let body = ''
-    if (typeof parsed.body === 'string') body = parsed.body.trim().slice(0, 1000)
-    if (!body) return NextResponse.json({ ok: false }, { status: 400 })
+    // Текст реплики — по канону (lib/clientText.ts). Раньше здесь стояло
+    // `parsed.body.trim().slice(0, 1000)` — ТИХОЕ усечение: родитель видел
+    // «отправлено», а в нитке лежал обрезанный ответ, и хвост исчезал без слов.
+    const bodyText = parseClientText(parsed.body, MAX_REPLY_BODY)
+    if (!bodyText.ok) {
+      return NextResponse.json(clientTextBadInput(bodyText.problem, bodyText.max), { status: 400 })
+    }
 
     // disableErrors: «нет такого вопроса» — null (штатный 404), а сбой базы —
     // исключение (500 + причина в журнале).
@@ -63,7 +68,7 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
         parent: user.id,
         author: user.id,
         authorRole: 'parent',
-        body,
+        body: bodyText.value,
       },
       // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
       user,

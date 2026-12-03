@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { MAX_COMMENT_BODY } from '@/lib/clientText'
+
 export const MatchCommentForm = ({ matchId }: { matchId: number }) => {
   const router = useRouter()
   const [body, setBody] = useState('')
@@ -20,7 +22,7 @@ export const MatchCommentForm = ({ matchId }: { matchId: number }) => {
     setBusy(false)
   }}>
     <label htmlFor="match-comment"><strong>Оставить комментарий</strong></label>
-    <textarea id="match-comment" className="textarea" maxLength={2000} rows={3} value={body} onChange={(event) => setBody(event.target.value)} />
+    <textarea id="match-comment" className="textarea" maxLength={MAX_COMMENT_BODY} rows={3} value={body} onChange={(event) => setBody(event.target.value)} />
     <button className="btn btn-primary" disabled={busy || !body.trim()} type="submit">{busy ? 'Отправляем…' : 'Отправить'}</button>
     {error && <p className="error-text">{error}</p>}
   </form>

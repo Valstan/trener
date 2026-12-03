@@ -24,8 +24,11 @@ describe('parseTopicCreate', () => {
     expect(parseTopicCreate({ groupId: 3, title: 'Команда', room: 'other' })?.room).toBe('adults')
   })
 
-  it('режет тему по лимиту', () => {
-    expect(parseTopicCreate({ groupId: 1, title: 'т'.repeat(200) })!.title).toHaveLength(120)
+  it('тема длиннее границы — отказ, а не тихое усечение', () => {
+    // ПРОМТ КАРМАНА #1058: раньше тема молча обрезалась по 120 символов — автор
+    // видел «отправлено», а в списке тем лежало обрезанное название.
+    expect(parseTopicCreate({ groupId: 1, title: 'т'.repeat(200) })).toBeNull()
+    expect(parseTopicCreate({ groupId: 1, title: 'т'.repeat(120) })?.title).toHaveLength(120)
   })
 
   it('мусор и пустое — null', () => {
@@ -40,9 +43,12 @@ describe('parseTopicCreate', () => {
 })
 
 describe('parseMessageCreate', () => {
-  it('парсит сообщение и режет по лимиту', () => {
+  it('парсит сообщение; длиннее границы — отказ, а не тихое усечение', () => {
+    // ПРОМТ КАРМАНА #1058: раньше сообщение обрезалось по 2000 символов молча —
+    // автор видел «отправлено», а в чате лежал обрезанный текст.
     expect(parseMessageCreate({ topicId: 2, body: ' привет ' })).toEqual({ topicId: 2, body: 'привет' })
-    expect(parseMessageCreate({ topicId: 2, body: 'я'.repeat(5000) })!.body).toHaveLength(2000)
+    expect(parseMessageCreate({ topicId: 2, body: 'я'.repeat(5000) })).toBeNull()
+    expect(parseMessageCreate({ topicId: 2, body: 'я'.repeat(2000) })?.body).toHaveLength(2000)
   })
 
   it('сообщение из одних переносов строки — null, а не пустая реплика', () => {

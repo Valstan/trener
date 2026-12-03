@@ -6,6 +6,7 @@ import { adminOrStaffField } from '../access/roles'
 import { cleanupMatchRelations } from '../hooks/cleanupMatchRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutMatchChange } from '../hooks/fanOutMatchChange'
+import { MAX_MATCH_LOCATION, MAX_MATCH_NOTE, MAX_MATCH_OPPONENT } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 import { validateScorersGroup, MAX_MATCH_SCORE, MAX_SCORER_GOALS } from '@/lib/matches'
 import { relId } from '@/lib/relId'
@@ -113,7 +114,7 @@ export const Matches: CollectionConfig = {
       type: 'text',
       label: 'Соперник',
       required: true,
-      maxLength: 120,
+      maxLength: MAX_MATCH_OPPONENT,
     },
     {
       name: 'homeAway',
@@ -131,7 +132,7 @@ export const Matches: CollectionConfig = {
       name: 'location',
       type: 'text',
       label: 'Место проведения',
-      maxLength: 200,
+      maxLength: MAX_MATCH_LOCATION,
     },
     {
       name: 'scoreOur',
@@ -232,7 +233,7 @@ export const Matches: CollectionConfig = {
       name: 'note',
       type: 'textarea',
       label: 'Заметка тренера',
-      maxLength: 500,
+      maxLength: MAX_MATCH_NOTE,
     },
   ],
   timestamps: true,

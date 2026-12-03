@@ -5,6 +5,7 @@ import React, { useMemo, useState } from 'react'
 
 import { ScorersEditor, type PlayerOption, type ScorerRow } from './ScorersEditor'
 import { MAX_MATCH_SCORE } from '@/lib/matches'
+import { MAX_MATCH_LOCATION, MAX_MATCH_NOTE, MAX_MATCH_OPPONENT } from '@/lib/clientText'
 
 type GroupOption = { id: number; name: string }
 
@@ -128,7 +129,7 @@ export const MatchComposer = ({
         className="input"
         type="text"
         placeholder="Соперник"
-        maxLength={120}
+        maxLength={MAX_MATCH_OPPONENT}
         value={opponent}
         onChange={(e) => setOpponent(e.target.value)}
       />
@@ -161,7 +162,7 @@ export const MatchComposer = ({
         className="input"
         type="text"
         placeholder="Место проведения (необязательно)"
-        maxLength={200}
+        maxLength={MAX_MATCH_LOCATION}
         value={location}
         onChange={(e) => setLocation(e.target.value)}
       />
@@ -202,7 +203,7 @@ export const MatchComposer = ({
       <textarea
         className="textarea"
         placeholder="Заметка тренера (необязательно)"
-        maxLength={500}
+        maxLength={MAX_MATCH_NOTE}
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />

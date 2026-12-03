@@ -4,6 +4,7 @@ import { adminBranchId, isFullOwner, isParent } from '../access/roles'
 import { cleanupPaymentThread } from '../hooks/cleanupPaymentThread'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutPaymentMessage } from '../hooks/fanOutPaymentMessage'
+import { MAX_PAYMENT_MESSAGE_BODY, MAX_USER_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 // Доводка 09.08: админ филиала — ведёт учёт оплат филиала, но был отрезан от
@@ -109,9 +110,9 @@ export const PaymentMessages: CollectionConfig = {
     },
     { name: 'thread', type: 'relationship', relationTo: 'payment-threads', required: true, index: true },
     { name: 'author', type: 'relationship', relationTo: 'users' },
-    { name: 'authorName', type: 'text', required: true, maxLength: 120 },
+    { name: 'authorName', type: 'text', required: true, maxLength: MAX_USER_NAME },
     { name: 'authorRole', type: 'select', required: true, options: [{ label: 'Родитель', value: 'parent' }, { label: 'Бухгалтерия', value: 'staff' }] },
-    { name: 'body', type: 'textarea', required: true, maxLength: 2000 },
+    { name: 'body', type: 'textarea', required: true, maxLength: MAX_PAYMENT_MESSAGE_BODY },
   ],
   timestamps: true,
 }

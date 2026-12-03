@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react'
 
+import { MAX_PLAYER_NAME } from '@/lib/clientText'
+
 type Child = { id: number; name: string; dateOfBirth?: string | null; login?: string | null; hasAccount: boolean }
 
 export const ChildAccounts = ({ players }: { players: Child[] }) => {
@@ -37,7 +39,7 @@ export const ChildAccounts = ({ players }: { players: Child[] }) => {
           }}
         >
           <strong>{child.name}</strong>
-          <label className="field">Имя и фамилия<input className="input" name="name" defaultValue={child.name} required maxLength={100} /></label>
+          <label className="field">Имя и фамилия<input className="input" name="name" defaultValue={child.name} required maxLength={MAX_PLAYER_NAME} /></label>
           <label className="field">Дата рождения<input className="input" name="dateOfBirth" type="date" defaultValue={child.dateOfBirth?.slice(0, 10)} required /></label>
           <label className="field">Логин<input className="input" name="login" defaultValue={child.login ?? ''} required minLength={3} maxLength={32} pattern="[a-zA-Z0-9._-]+" autoCapitalize="none" /></label>
           <label className="field">{child.hasAccount ? 'Новый пароль' : 'Пароль'}<input className="input" name="password" type="password" required minLength={8} autoComplete="new-password" /></label>

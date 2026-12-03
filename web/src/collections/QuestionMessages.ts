@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig } from 'payload'
+import { MAX_REPLY_BODY } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { adminOnly } from '../access/adminOnly'
@@ -106,7 +107,7 @@ export const QuestionMessages: CollectionConfig = {
       type: 'textarea',
       label: 'Сообщение',
       required: true,
-      maxLength: 1000,
+      maxLength: MAX_REPLY_BODY,
     },
   ],
   timestamps: true,
