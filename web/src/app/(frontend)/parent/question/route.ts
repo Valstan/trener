@@ -6,6 +6,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { isParent } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
+import { MAX_QUESTION_BODY, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
@@ -33,9 +34,14 @@ export const POST = async (req: Request): Promise<Response> => {
     const body = parsed.body
     const sessionId = parseIdNumber(parsed.sessionId)
 
-    const bodyStr = typeof body === 'string' ? body.trim() : ''
-    if (groupId == null || !bodyStr) {
-      return NextResponse.json({ ok: false }, { status: 400 })
+    if (groupId == null) return NextResponse.json({ ok: false }, { status: 400 })
+    // Текст вопроса — по канону (lib/clientText.ts). Раньше маршрут проверял
+    // только «непусто», и слишком длинный вопрос ловился валидацией Payload:
+    // 400 с ВНУТРЕННИМ английским текстом — клиентский мусор выглядел как
+    // «ошибка сервера». Теперь это 400 «плохой ввод».
+    const bodyText = parseClientText(body, MAX_QUESTION_BODY)
+    if (!bodyText.ok) {
+      return NextResponse.json(clientTextBadInput(bodyText.problem, bodyText.max), { status: 400 })
     }
 
     // Владение: у родителя есть ребёнок в этой группе.
@@ -71,7 +77,7 @@ export const POST = async (req: Request): Promise<Response> => {
         parent: user.id,
         group: groupId,
         ...(sessionRel != null ? { session: sessionRel } : {}),
-        body: bodyStr,
+        body: bodyText.value,
         status: 'new',
       },
       // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).

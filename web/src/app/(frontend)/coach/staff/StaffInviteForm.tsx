@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { MAX_USER_NAME } from '@/lib/clientText'
+
 type Option = { id: number; name: string }
 
 // Форма приглашения сотрудника. Роль «администратор филиала» показываем только
@@ -88,7 +90,7 @@ export const StaffInviteForm = ({
           id="st-name"
           className="input"
           type="text"
-          maxLength={120}
+          maxLength={MAX_USER_NAME}
           placeholder="например, Иван Петров"
           value={name}
           onChange={(e) => setName(e.target.value)}

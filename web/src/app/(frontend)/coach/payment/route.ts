@@ -7,6 +7,7 @@ import { getPayload } from 'payload'
 import { adminBranchId, branchGroupIds, isFullOwner } from '@/access/roles'
 import { branchChildrenWhere } from '@/lib/branchChildren'
 import { parseIdNumber } from '@/lib/clientInput'
+import { MAX_PAYMENT_NOTE, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { amountValid, paidRangeValid } from '@/lib/paymentInput'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -52,6 +53,13 @@ export const POST = async (req: Request): Promise<Response> => {
     if (!amountValid(amount)) {
       return NextResponse.json({ error: 'Проверьте сумму' }, { status: 400 })
     }
+    // Заметка об оплате — по канону (lib/clientText.ts). Раньше здесь стояло
+    // `parsed.note.trim().slice(0, 200)`: ТИХОЕ усечение — бухгалтерия читала
+    // обрезанную заметку, а отправитель об этом не знал.
+    const noteText = parseClientText(parsed.note, MAX_PAYMENT_NOTE)
+    if (!noteText.ok && noteText.problem === 'too-long') {
+      return NextResponse.json(clientTextBadInput(noteText.problem, noteText.max), { status: 400 })
+    }
 
     // Скоуп админа филиала: ребёнок в группе филиала ИЛИ безгрупповой ребёнок
     // филиала. Правило «дети филиала» — канон (lib/branchChildren.ts).
@@ -77,7 +85,7 @@ export const POST = async (req: Request): Promise<Response> => {
         paidUntil,
         paidFrom,
         amount: amount != null && amount >= 0 ? amount : null,
-        note: typeof parsed.note === 'string' ? parsed.note.trim().slice(0, 200) || null : null,
+        note: noteText.ok ? noteText.value : null,
       },
       overrideAccess: true,
       user,

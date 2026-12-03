@@ -55,11 +55,15 @@ describe('parseSessionCreate', () => {
     )
   })
 
-  it('location/note триммит и режет по maxLength', () => {
-    const r = parseSessionCreate({ ...valid, location: `  Зал  `, note: 'x'.repeat(600) })
+  it('location/note триммит; длиннее границы — отказ, а не тихое усечение', () => {
+    // ПРОМТ КАРМАНА #1058: раньше заметка обрезалась по 500 символов молча — тренер
+    // видел «отправлено», а в тренировке лежал обрезанный текст.
+    const r = parseSessionCreate({ ...valid, location: `  Зал  `, note: 'x'.repeat(500) })
     expect(r!.location).toBe('Зал')
     expect(r!.note).toHaveLength(500)
     expect(parseSessionCreate({ ...valid, location: '   ' })!.location).toBeUndefined()
+    expect(parseSessionCreate({ ...valid, note: 'x'.repeat(501) })).toBeNull()
+    expect(parseSessionCreate({ ...valid, location: 'x'.repeat(201) })).toBeNull()
   })
 })
 
@@ -79,6 +83,13 @@ describe('parseSessionPatch', () => {
     expect(parseSessionPatch({ sessionId: 5, endDate: '' })!.data.endDate).toBeNull()
     expect(parseSessionPatch({ sessionId: 5, location: '  ' })!.data.location).toBeNull()
     expect(parseSessionPatch({ sessionId: 5, note: null })!.data.note).toBeNull()
+  })
+
+  it('длиннее границы — 400, а НЕ «очистить поле»', () => {
+    // ПРОМТ КАРМАНА #1058: «длиннее границы» и «пусто» — разные исходы. Смешать их
+    // нельзя: иначе слишком длинное значение молча очистило бы поле тренировки.
+    expect(parseSessionPatch({ sessionId: 5, location: 'x'.repeat(201) })).toBeNull()
+    expect(parseSessionPatch({ sessionId: 5, note: 'x'.repeat(501) })).toBeNull()
   })
 
   it('кривые даты и конец раньше начала — 400', () => {

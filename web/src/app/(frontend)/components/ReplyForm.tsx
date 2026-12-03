@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { MAX_REPLY_BODY } from '@/lib/clientText'
+
 // Форма реплики в нитке чата M4 (общая для тренера и родителя — различается только
 // action-эндпоинт). Status-машина формы как у composer'ов; на успехе router.refresh —
 // SSR-нитка перерисуется со свежим сообщением.
@@ -46,7 +48,7 @@ export const ReplyForm = ({ action, placeholder }: { action: string; placeholder
       <textarea
         className="textarea"
         placeholder={placeholder}
-        maxLength={1000}
+        maxLength={MAX_REPLY_BODY}
         value={body}
         onChange={(e) => setBody(e.target.value)}
       />

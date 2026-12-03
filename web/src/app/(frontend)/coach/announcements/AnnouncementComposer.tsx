@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { MAX_ANNOUNCEMENT_BODY, MAX_ANNOUNCEMENT_TITLE } from '@/lib/clientText'
+
 type GroupOption = { id: number; name: string }
 type BranchOption = { id: number; name: string }
 
@@ -131,14 +133,14 @@ export const AnnouncementComposer = ({
         className="input"
         type="text"
         placeholder="Заголовок"
-        maxLength={140}
+        maxLength={MAX_ANNOUNCEMENT_TITLE}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
       <textarea
         className="textarea"
         placeholder="Текст объявления"
-        maxLength={2000}
+        maxLength={MAX_ANNOUNCEMENT_BODY}
         value={body}
         onChange={(e) => setBody(e.target.value)}
       />

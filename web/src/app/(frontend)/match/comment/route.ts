@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { authorRoleOf } from '@/lib/authorRole'
 import { parseIdNumber } from '@/lib/clientInput'
+import { MAX_COMMENT_BODY, MAX_USER_NAME, clipText, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -19,8 +20,14 @@ export const POST = async (req: Request): Promise<Response> => {
   // Раньше стояла проверка только «typeof number && isInteger»: отрицательный id
   // проходил и выглядел как «нет такого матча» (404), а не как «плохой ввод».
   const matchId = parseIdNumber(raw.matchId)
-  const body = typeof raw.body === 'string' ? raw.body.trim().slice(0, 2000) : ''
-  if (matchId == null || !body) return NextResponse.json({ ok: false }, { status: 400 })
+  if (matchId == null) return NextResponse.json({ ok: false }, { status: 400 })
+  // Текст комментария — по канону (lib/clientText.ts). Раньше здесь стояло
+  // `raw.body.trim().slice(0, 2000)`: ТИХОЕ усечение — автор видел «отправлено»,
+  // а в чате матча лежал обрезанный комментарий без хвоста.
+  const bodyText = parseClientText(raw.body, MAX_COMMENT_BODY)
+  if (!bodyText.ok) {
+    return NextResponse.json(clientTextBadInput(bodyText.problem, bodyText.max), { status: 400 })
+  }
   try {
     // disableErrors: «нет такого матча» или «не твой» — это null (404), а сбой базы —
     // исключение. Раньше сбой базы давал тот же 403, что и отказ по делу, и по
@@ -41,7 +48,7 @@ export const POST = async (req: Request): Promise<Response> => {
     const authorRole = authorRoleOf(user)
     if (!authorRole) return NextResponse.json({ ok: false }, { status: 403 })
     // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
-    await payload.create({ collection: 'match-comments', data: { match: match.id, group: relId(match.group)!, author: user.id, authorName: user.name || 'Участник', authorRole, body }, user, overrideAccess: true })
+    await payload.create({ collection: 'match-comments', data: { match: match.id, group: relId(match.group)!, author: user.id, authorName: clipText(user.name || 'Участник', MAX_USER_NAME), authorRole, body: bodyText.value }, user, overrideAccess: true })
     return NextResponse.json({ ok: true })
   } catch (err) {
     // Публичная ошибка Payload (лимит демо D-029) — отдаём её текст и статус форме.

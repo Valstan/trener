@@ -4,6 +4,7 @@ import { isFullOwner } from '../access/roles'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutMatchComment } from '../hooks/fanOutMatchComment'
 import { readMatchParticipants } from './Matches'
+import { MAX_COMMENT_BODY, MAX_USER_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 export const MatchComments: CollectionConfig = {
@@ -42,7 +43,7 @@ export const MatchComments: CollectionConfig = {
     { name: 'match', type: 'relationship', relationTo: 'matches', required: true, index: true },
     { name: 'group', type: 'relationship', relationTo: 'groups', required: true, index: true, admin: { readOnly: true } },
     { name: 'author', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
-    { name: 'authorName', type: 'text', required: true, maxLength: 120, admin: { readOnly: true } },
+    { name: 'authorName', type: 'text', required: true, maxLength: MAX_USER_NAME, admin: { readOnly: true } },
     {
       name: 'authorRole',
       type: 'select',
@@ -55,7 +56,7 @@ export const MatchComments: CollectionConfig = {
       ],
       admin: { readOnly: true },
     },
-    { name: 'body', type: 'textarea', required: true, maxLength: 2000 },
+    { name: 'body', type: 'textarea', required: true, maxLength: MAX_COMMENT_BODY },
   ],
   timestamps: true,
 }

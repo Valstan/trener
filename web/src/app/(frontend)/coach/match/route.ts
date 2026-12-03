@@ -6,6 +6,13 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
 import { isCoach, isOwner } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
+import {
+  MAX_MATCH_LOCATION,
+  MAX_MATCH_NOTE,
+  MAX_MATCH_OPPONENT,
+  clientTextBadInput,
+  parseClientText,
+} from '@/lib/clientText'
 import { groupChildren } from '@/lib/groupChildren'
 import { parseMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
@@ -36,11 +43,21 @@ export const POST = async (req: Request): Promise<Response> => {
     // Раньше стояла проверка только «typeof number»: id 0 доходил до базы и выглядел
     // как «нет такой группы» (403), а не как «плохой ввод».
     const groupId = parseIdNumber(parsed.groupId)
-    const opponent = typeof parsed.opponent === 'string' ? parsed.opponent.trim() : ''
+    // Текст матча — по канону (lib/clientText.ts). Раньше маршрут проверял только
+    // «непусто» (`typeof parsed.opponent === 'string' ? parsed.opponent.trim() : ''`),
+    // и слишком длинный текст ловился валидацией Payload: 400 с ВНУТРЕННИМ
+    // английским текстом — клиентский мусор выглядел как «ошибка сервера».
+    // Место и заметка НЕОБЯЗАТЕЛЬНЫ: пусто — «не задано», длиннее границы — 400.
+    const opponentText = parseClientText(parsed.opponent, MAX_MATCH_OPPONENT)
+    const locationText = parseClientText(parsed.location, MAX_MATCH_LOCATION)
+    const noteText = parseClientText(parsed.note, MAX_MATCH_NOTE)
     const matchDate = typeof parsed.matchDate === 'string' ? parsed.matchDate : ''
     const homeAway = parsed.homeAway === 'away' ? 'away' : 'home'
-    const location = typeof parsed.location === 'string' ? parsed.location.trim() : ''
-    const note = typeof parsed.note === 'string' ? parsed.note.trim() : ''
+    for (const optional of [locationText, noteText]) {
+      if (!optional.ok && optional.problem === 'too-long') {
+        return NextResponse.json(clientTextBadInput(optional.problem, optional.max), { status: 400 })
+      }
+    }
     // Счёт парой или никак: «есть» = хоть одно поле прислано непустым.
     const hasScore = parsed.scoreOur != null || parsed.scoreOpponent != null
     // Счёт — по канону (lib/matches.ts): только число, целое, 0..999. Раньше стояло
@@ -52,12 +69,15 @@ export const POST = async (req: Request): Promise<Response> => {
 
     if (
       groupId == null ||
-      !opponent ||
+      !opponentText.ok ||
       !matchDate ||
       Number.isNaN(Date.parse(matchDate)) ||
       (hasScore && (scoreOur == null || scoreOpponent == null))
     ) {
-      return NextResponse.json({ ok: false }, { status: 400 })
+      return NextResponse.json(
+        opponentText.ok ? { ok: false } : clientTextBadInput(opponentText.problem, opponentText.max),
+        { status: 400 },
+      )
     }
 
     // Владение — лестница lib/groupScope (живой владелец — любая; admin и демо-владелец —
@@ -82,13 +102,13 @@ export const POST = async (req: Request): Promise<Response> => {
       data: {
         group: groupId,
         matchDate,
-        opponent,
+        opponent: opponentText.value,
         homeAway,
-        location: location || undefined,
+        location: locationText.ok ? locationText.value : undefined,
         scoreOur: scoreOur ?? undefined,
         scoreOpponent: scoreOpponent ?? undefined,
         scorers,
-        note: note || undefined,
+        note: noteText.ok ? noteText.value : undefined,
       },
       // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
       user,

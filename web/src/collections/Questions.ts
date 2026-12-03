@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig } from 'payload'
+import { MAX_QUESTION_BODY } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { adminOnly } from '../access/adminOnly'
@@ -92,7 +93,7 @@ export const Questions: CollectionConfig = {
       type: 'textarea',
       label: 'Вопрос',
       required: true,
-      maxLength: 1000,
+      maxLength: MAX_QUESTION_BODY,
     },
     {
       name: 'status',

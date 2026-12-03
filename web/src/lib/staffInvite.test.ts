@@ -26,8 +26,11 @@ describe('parseStaffInvite', () => {
     expect(parseStaffInvite('x')).toBeNull()
   })
 
-  it('имя режется по длине', () => {
-    expect(parseStaffInvite({ ...valid, name: 'и'.repeat(300) })!.name).toHaveLength(120)
+  it('имя длиннее границы — отказ, а не тихое усечение', () => {
+    // ПРОМТ КАРМАНА #1058: раньше имя обрезалось по 120 символов молча — приглашение
+    // уходило с обрезанным именем, и никто об этом не узнавал.
+    expect(parseStaffInvite({ ...valid, name: 'и'.repeat(300) })).toBeNull()
+    expect(parseStaffInvite({ ...valid, name: 'и'.repeat(120) })!.name).toHaveLength(120)
   })
 
   it('группы: только целые положительные, дубли схлопываются, мусор отбрасывается', () => {

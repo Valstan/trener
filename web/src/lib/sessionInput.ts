@@ -3,19 +3,26 @@
 // отменяет — волну и diff дальше делает ядро M2 (trackSessionChange → fanOut).
 
 import { parseIdNumber } from '@/lib/clientInput'
-
-const MAX_LOCATION = 200
-const MAX_NOTE = 500
+import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE, parseClientText } from '@/lib/clientText'
 
 const parseDate = (v: unknown): string | null => {
   if (typeof v !== 'string' || !v || Number.isNaN(Date.parse(v))) return null
   return new Date(v).toISOString()
 }
 
-const parseText = (v: unknown, max: number): string | undefined => {
-  if (typeof v !== 'string') return undefined
-  const t = v.trim()
-  return t ? t.slice(0, max) : undefined
+// Текст из клиента — по канону (lib/clientText.ts). ГРАНИЦА одна на проект:
+// раньше здесь стоял свой `parseText` с молчаливым усечением (`t.slice(0, max)`),
+// и текст тренировки обрезался без спроса.
+//
+// Разница двух исходов важна: «пусто» для НЕОБЯЗАТЕЛЬНОГО поля — это «не задано»,
+// а «длиннее границы» — ошибка ввода (400). Смешать их нельзя: иначе слишком
+// длинное значение молча «очистило» бы поле.
+//   undefined — «не задано», null — «длиннее границы» (ошибка), string — значение.
+const optionalText = (v: unknown, max: number): string | undefined | null => {
+  const parsed = parseClientText(v, max)
+  if (parsed.ok) return parsed.value
+  if (parsed.problem === 'too-long') return null
+  return undefined
 }
 
 // Инвариант «тренировка заканчивается позже, чем начинается» — ОДНО правило на все
@@ -59,12 +66,16 @@ export const parseSessionCreate = (raw: unknown): SessionCreateInput | null => {
   if (r.endDate != null && r.endDate !== '' && !endDate) return null
   if (!sessionRangeValid(startDate, endDate)) return null
 
+  const location = optionalText(r.location, MAX_SESSION_LOCATION)
+  const note = optionalText(r.note, MAX_SESSION_NOTE)
+  if (location === null || note === null) return null
+
   return {
     groupId,
     startDate,
     endDate: endDate ?? undefined,
-    location: parseText(r.location, MAX_LOCATION),
-    note: parseText(r.note, MAX_NOTE),
+    location,
+    note,
   }
 }
 
@@ -99,11 +110,15 @@ export const parseSessionBatch = (raw: unknown, maxOccurrences: number): Session
     occurrences.push({ startDate, endDate: endDate ?? undefined })
   }
 
+  const location = optionalText(r.location, MAX_SESSION_LOCATION)
+  const note = optionalText(r.note, MAX_SESSION_NOTE)
+  if (location === null || note === null) return null
+
   return {
     groupId,
     occurrences,
-    location: parseText(r.location, MAX_LOCATION),
-    note: parseText(r.note, MAX_NOTE),
+    location,
+    note,
   }
 }
 
@@ -146,8 +161,16 @@ export const parseSessionPatch = (raw: unknown): SessionPatchInput | null => {
   // её проверяет гейт коллекции (hooks/guardSessionRange.ts).
   if (!sessionRangeValid(data.startDate, data.endDate)) return null
 
-  if (r.location !== undefined) data.location = parseText(r.location, MAX_LOCATION) ?? null
-  if (r.note !== undefined) data.note = parseText(r.note, MAX_NOTE) ?? null
+  if (r.location !== undefined) {
+    const location = optionalText(r.location, MAX_SESSION_LOCATION)
+    if (location === null) return null
+    data.location = location ?? null
+  }
+  if (r.note !== undefined) {
+    const note = optionalText(r.note, MAX_SESSION_NOTE)
+    if (note === null) return null
+    data.note = note ?? null
+  }
   if (r.cancel === true) data.status = 'cancelled'
 
   if (Object.keys(data).length === 0) return null // пустой патч — нечего делать

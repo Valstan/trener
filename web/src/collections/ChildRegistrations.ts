@@ -2,6 +2,7 @@ import type { Access, CollectionConfig } from 'payload'
 
 import { isFullOwner, isParent } from '../access/roles'
 import { fanOutRegistration } from '../hooks/fanOutRegistration'
+import { MAX_CHILD_NAME, MAX_PARENT_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 const read: Access = ({ req }) => {
@@ -25,9 +26,9 @@ export const ChildRegistrations: CollectionConfig = {
   },
   fields: [
     { name: 'account', type: 'relationship', relationTo: 'users', required: true, unique: true, index: true },
-    { name: 'childName', type: 'text', required: true, maxLength: 120 },
+    { name: 'childName', type: 'text', required: true, maxLength: MAX_CHILD_NAME },
     { name: 'dateOfBirth', type: 'date', required: true },
-    { name: 'parentName', type: 'text', required: true, maxLength: 120 },
+    { name: 'parentName', type: 'text', required: true, maxLength: MAX_PARENT_NAME },
     { name: 'proposedParent', type: 'relationship', relationTo: 'users', index: true, filterOptions: () => ({ roles: { in: ['parent'] } }) },
     { name: 'branch', type: 'relationship', relationTo: 'branches', index: true },
     { name: 'status', type: 'select', required: true, defaultValue: 'owner_review', index: true, options: [

@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { MAX_PAYMENT_NOTE } from '@/lib/clientText'
+
 // Форма записи оплаты (M8): ребёнок + «оплачено по» (+ с, сумма, заметка).
 // Продление = новая запись; таблица ниже показывает актуальное состояние.
 //
@@ -121,7 +123,7 @@ export const PaymentForm = ({
       <input
         className="input"
         type="text"
-        maxLength={200}
+        maxLength={MAX_PAYMENT_NOTE}
         placeholder="Заметка (необязательно)"
         value={note}
         onChange={(e) => setNote(e.target.value)}
