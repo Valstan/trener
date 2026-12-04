@@ -2597,7 +2597,8 @@ PR [#297](https://github.com/Valstan/trener/pull/297) (ветка
   `/parent/seen`) — отдельная тема, ждёт решения владельца (там осознанный best-effort).
   Пункт в [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md).
 
-PR (ветка `refactor/rsvp-answer-server-response`; в теле PR — «Промт КАРМАНА #1199» и
+PR [#299](https://github.com/Valstan/trener/pull/299) (ветка
+`refactor/rsvp-answer-server-response`; в теле PR — «Промт КАРМАНА #1199» и
 границы).
 
 ## Журнал прода — снято 14.09, строка отчёта закрыта
