@@ -6,10 +6,15 @@ import { adminOrStaffField } from '../access/roles'
 import { cleanupMatchRelations } from '../hooks/cleanupMatchRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutMatchChange } from '../hooks/fanOutMatchChange'
-import { collectionDateValidate } from '@/lib/clientInput'
+import { collectionDateValidate, collectionNumberValidate } from '@/lib/clientInput'
 import { MAX_MATCH_LOCATION, MAX_MATCH_NOTE, MAX_MATCH_OPPONENT } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
-import { validateScorersGroup, MAX_MATCH_SCORE, MAX_SCORER_GOALS } from '@/lib/matches'
+import {
+  validateScorePair,
+  validateScorersGroup,
+  MAX_MATCH_SCORE,
+  MAX_SCORER_GOALS,
+} from '@/lib/matches'
 import { relId } from '@/lib/relId'
 
 // Матчи (дорожная карта §4, после M3): расписание будущих игр (видение §3.1 —
@@ -36,17 +41,6 @@ const readMatches: Access = async ({ req }) =>
   collectionReadScope(req, req.user, { relation: 'group', parentScope: 'childGroups', childScope: true })
 
 export const readMatchParticipants = readMatches
-
-// Счёт вводится парой: оба поля пустые (будущий матч) или оба заполнены (сыгранный).
-const scorePairValidate = (
-  value: number | null | undefined,
-  otherValue: number | null | undefined,
-): true | string => {
-  if ((value == null) !== (otherValue == null)) {
-    return 'Счёт вводится целиком: заполните оба поля или оставьте оба пустыми (будущий матч).'
-  }
-  return true
-}
 
 export const Matches: CollectionConfig = {
   slug: 'matches',
@@ -150,8 +144,16 @@ export const Matches: CollectionConfig = {
       // а запись через админку и REST (PATCH /api/matches/:id) проходила без
       // ограничения — то же правило на трёх путях записи, а на двух из них.
       max: MAX_MATCH_SCORE,
-      validate: (value: number | null | undefined, { siblingData }: { siblingData: Partial<{ scoreOpponent?: number | null }> }) =>
-        scorePairValidate(value, siblingData?.scoreOpponent),
+      // Проверка поля — по канону (lib/clientInput.ts): он возвращает то, что
+      // вытесняла своя проверка, — «поле обязательное», «это вообще число» и
+      // границы `min`/`max` (Payload ставит свою штатную проверку поля ТОЛЬКО
+      // если кастомной нет). Без канона границы из конфига НЕ ВЫПОЛНЯЛИСЬ:
+      // PATCH /api/matches/:id со счётом 1000 (или -1) отвечал 200 — и счёт
+      // молча писался в базу (04.12, замер на стенде). Дополнительное правило
+      // поля — «счёт вводится целиком» (канон счёта, lib/matches.ts).
+      validate: collectionNumberValidate((value, { siblingData }) =>
+        validateScorePair(value, siblingData?.scoreOpponent),
+      ),
     },
     {
       name: 'scoreOpponent',
@@ -159,8 +161,9 @@ export const Matches: CollectionConfig = {
       label: 'Голов соперник',
       min: 0,
       max: MAX_MATCH_SCORE,
-      validate: (value: number | null | undefined, { siblingData }: { siblingData: Partial<{ scoreOur?: number | null }> }) =>
-        scorePairValidate(value, siblingData?.scoreOur),
+      validate: collectionNumberValidate((value, { siblingData }) =>
+        validateScorePair(value, siblingData?.scoreOur),
+      ),
     },
     {
       name: 'scorers',
