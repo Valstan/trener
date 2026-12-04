@@ -7,7 +7,6 @@ import {
   isAdmin,
   isChild,
   isCoach,
-  isDemo,
   isFullOwner,
   isParent,
   isStaffRole,

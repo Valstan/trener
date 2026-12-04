@@ -3,7 +3,7 @@ import type { CollectionAfterChangeHook } from 'payload'
 import type { Announcement } from '../payload-types'
 import { buildAnnouncementMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
-import { groupChildren } from '../lib/groupChildren'
+import { groupChildren, parentIdsOfGroups } from '../lib/groupChildren'
 import { relId } from '../lib/relId'
 
 // Фан-аут объявления (afterChange). В ОТЛИЧИЕ от фан-аута расписания (M2) НЕ создаёт
@@ -52,10 +52,10 @@ export const fanOutAnnouncement: CollectionAfterChangeHook<Announcement> = async
     // Родители-адресаты = родители детей затронутых групп (канон — lib/groupChildren.ts).
     const children = await groupChildren(payload, groupIds, { limit: 10000 })
 
-    const parentIds = new Set<number>()
-    for (const c of children) {
-      if (c.parentId != null) parentIds.add(c.parentId)
-    }
+    // Сбор родителей — тоже канон (`parentIdsOfGroups`): раньше здесь стояла своя
+    // вторая реализация того же правила (Set + цикл по c.parentId). Поведение
+    // прежнее — та же выборка в том же порядке, — но правило теперь одно.
+    const parentIds = parentIdsOfGroups(children)
 
     const message = buildAnnouncementMessage()
     const { pushed } = await pushToUsers(payload, parentIds, message, {
@@ -64,7 +64,7 @@ export const fanOutAnnouncement: CollectionAfterChangeHook<Announcement> = async
     })
 
     payload.logger.info(
-      `[announce] объявление ${doc.id} (${scope}, групп: ${groupIds.length}): пуш ${pushed}/${parentIds.size} родителям`,
+      `[announce] объявление ${doc.id} (${scope}, групп: ${groupIds.length}): пуш ${pushed}/${parentIds.length} родителям`,
     )
   } catch (err) {
     payload.logger.error({ err, announcementId: doc.id }, '[announce] фан-аут объявления упал')

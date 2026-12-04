@@ -41,7 +41,9 @@
 «перевод ребёнка в группу — две границы», §4.4 — `playerGroupMove.ts`; правка по
 промту КАРМАНА #1156: §4.2 — правило «календарная дата — на всех путях записи»
 (обе даты оплаты — на входном пути и на пути записи коллекции), §4.4 —
-`isRealClientDateChange` в `clientInput.ts`).
+`isRealClientDateChange` в `clientInput.ts`; правка по промту КАРМАНА #1181: §4.2 —
+правило «секрет-гард крон-эндпоинта» (заголовок-only, сравнение постоянного времени),
+§4.4 — `cronSecret.ts`; §4.2 — канон «родители детей групп» (`parentIdsOfGroups`).
 
 ---
 
@@ -606,6 +608,29 @@ fail-closed («роль не подошла → false»), а `Consents` — **fa
 филиала; `Players` — админ/тренер/ребёнок) сюда НЕ сводятся: у них другое правило,
 и подгонка изменила бы поведение.
 
+Правило **«секрет-гард крон-эндпоинта»** (промт КАРМАНА #1181): «крон-эндпоинт
+доступен только по заголовку `x-cron-secret`». Правило было написано в **двух**
+крон-маршрутах (`app/(frontend)/cron/rsvp-reminders/route.ts` и
+`.../cron/demo-reseed/route.ts`) — код побайтно одинаковый, а **документация
+разошлась**: в rsvp-маршруте было написано «ветка `?secret=` удалена (аудит #057,
+вектор f)», а в demo-reseed — «вызов с `?secret=` или заголовком x-cron-secret».
+Ветки `?secret=` в коде нет ни там, ни там: комментарий предлагал оператору класть
+секрет в query-строку, а она оседает в access-логе прокси, истории браузера и
+Referer — ровно та утечка, которую аудит #057 (вектор f) закрыл в rsvp-маршруте.
+`docs/cron.md` говорил правильно («Шлём заголовком (не `?secret=`)»); врал код.
+Теперь правило одно — `lib/cronSecret.ts` (`cronSecretGuard`): нет `CRON_SECRET`
+→ 403 «выключено», заголовок отсутствует или неверен → 401, `?secret=` не
+принимается, сравнение постоянного времени. Гейт `lib/cronSecret.gates.test.ts`
+краснеет на возврат копии (`process.env.CRON_SECRET` читается только в каноне),
+на крон-маршрут мимо канона и на принятие `?secret=` в query.
+
+Тем же промтом закрыт второй дубль — **«родители детей групп»**: в
+`hooks/fanOutAnnouncement.ts` стояла своя вторая реализация (`new Set<number>()` +
+цикл по `c.parentId`) при каноне `parentIdsOfGroups` (`lib/groupChildren.ts`),
+который уже читает `hooks/fanOutMatchChange.ts`. Поведение прежнее (та же выборка
+в том же порядке), правило теперь одно; гейт `lib/canonRules.gates.test.ts` ловит
+и возврат определения, и возврат ручной сборки множества родителей.
+
 ### 4.3 Хуки — `web/src/hooks/`
 
 `fanOut*` (расписание, объявления, вопрос, ответ, матч, комментарий, платёж, чат,
@@ -641,7 +666,7 @@ fail-closed («роль не подошла → false»), а `Consents` — **fa
 | `demo/` (`demoLogin`, `seedDemo`, `constants`) | публичная витрина: вход под 5 ролями, изоляция, ночной reseed |
 | `email/` (`magicLinkEmail`) | письмо со входом по magic-link (единственный исходящий шаблон) |
 | `import/` (`parsePlayersCsv`, `importPlayers`) | импорт детей CSV с плоским белым списком групп |
-| `metrika.ts`, `rateLimit.ts`, `securityHeaders.ts`, `pwa.ts`, `timingSafeEqualStr.ts`, `secretsBootstrap.ts`, `gracefulShutdown.ts`, `site.ts`, `relId.ts`, `requestMeta.ts`, `safeRevalidate.ts`, `apiErrorResponse.ts`, `structuredData.ts` | обвязка: метрика, лимиты, заголовки, PWA, крипто, секреты, завершение, SEO |
+| `metrika.ts`, `rateLimit.ts`, `securityHeaders.ts`, `pwa.ts`, `timingSafeEqualStr.ts`, `cronSecret.ts`, `secretsBootstrap.ts`, `gracefulShutdown.ts`, `site.ts`, `relId.ts`, `requestMeta.ts`, `safeRevalidate.ts`, `apiErrorResponse.ts`, `structuredData.ts` | обвязка: метрика, лимиты, заголовки, PWA, крипто, секреты, завершение, SEO |
 | `serverBase.ts`, `emailAddress.ts`, `formatDate.ts` | мелкие каноны: база сервера для ссылок (письма, join-ссылки), «похоже на адрес почты», формат даты в интерфейсе |
 | `dbRead.ts` | канон «прочитать запись и не потерять причину сбоя» (`readByIdOrNull`): «записи нет» — тихий null, сбой базы — причина в журнале; читают `coaches`, `chatRecipients`, `playerBranch`, `push/owners`, `push/send`, `auth/invite`, `fanOutPaymentMessage` |
 | `requestBody.ts` | канон «прочитать тело JSON-запроса» (`readJsonBody`): битое тело и тело, которое не объект, — пустой объект; читают все 38 маршрутов, которые принимают тело |

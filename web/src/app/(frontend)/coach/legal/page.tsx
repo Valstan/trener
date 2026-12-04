@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import React from 'react'
 
-import { adminBranchId, hasRole, isOwner } from '@/access/roles'
+import { adminBranchId, hasRole } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
 import { activeDocument, renderLegalBody, requisitesComplete } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'

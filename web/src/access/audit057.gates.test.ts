@@ -38,9 +38,21 @@ describe('#057: анонимная регистрация первого owner �
   })
 
   it('cron-секрет принимается только заголовком и сравнивается постоянного времени', () => {
+    // Правило одно — в каноне (lib/cronSecret.ts, промт КАРМАНА #1181): раньше
+    // гейт проверял форму КОПИИ правила в каждом маршруте, и стоило правило
+    // свести в одно место — гейт покраснел на правильном коде. Инвариант прежний:
+    // секрет принимается ТОЛЬКО заголовком, сравнение — постоянного времени, ветки
+    // `?secret=` нет. Теперь он проверяется там, где правило живёт, плюс гейт на
+    // то, что крон-маршруты читают канон, а не env сами.
+    const canon = src('lib/cronSecret.ts')
+    expect(canon).toMatch(/timingSafeEqualStr\(provided, secret\)/)
+    expect(canon).toMatch(/x-cron-secret/)
+    expect(canon).not.toMatch(/searchParams\.get\('secret'\)/)
+
     for (const rel of ['app/(frontend)/cron/rsvp-reminders/route.ts', 'app/(frontend)/cron/demo-reseed/route.ts']) {
       const code = src(rel)
-      expect(code).toMatch(/timingSafeEqualStr\(provided, secret\)/)
+      expect(code).toMatch(/cronSecretGuard\(req\)/)
+      expect(code).not.toMatch(/process\.env\.CRON_SECRET/)
       expect(code).not.toMatch(/searchParams\.get\('secret'\)/)
     }
   })
