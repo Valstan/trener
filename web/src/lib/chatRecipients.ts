@@ -2,6 +2,7 @@ import type { Payload } from 'payload'
 
 import type { Group } from '@/payload-types'
 
+import { branchGroupIds } from '@/access/roles'
 import { groupCoachIds } from './coaches'
 import { readByIdOrNull } from './dbRead'
 import { groupChildren } from './groupChildren'
@@ -57,33 +58,42 @@ export const chatRecipients = async (
   }
 
   // Взрослая комната: набор групп зависит от скоупа.
-  let groupIds: number[] = []
+  let groupIds: (string | number)[] = []
   if (scope === 'group') {
     const groupId = relId(topic.group)
     if (groupId == null) return []
-    groupIds = [Number(groupId)]
+    groupIds = [groupId]
   } else if (scope === 'branch') {
     const branchId = relId(topic.branch)
     if (branchId == null) return []
-    const groups = await payload.find({
-      collection: 'groups',
-      where: { branch: { equals: branchId } },
-      depth: 0,
-      limit: 1000,
-      pagination: false,
-      overrideAccess: true,
-    })
-    groupIds = groups.docs.map((g) => g.id)
-    // Персонал филиала (админы/тренеры с этим филиалом) — тоже участники.
-    const staff = await payload.find({
+    // Группы филиала — по канону «группы филиала(ов)» (access/roles.ts): своя копия
+    // этого запроса стояла здесь.
+    groupIds = await branchGroupIds({ payload }, branchId)
+    // Персонал филиала — по ТОЙ ЖЕ лестнице, которую читают гейт создания темы
+    // (hooks/guardTopicGroup.ts) и read-скоуп (access/chatScope.ts): staffScope.
+    //   • админ филиала — по users.branch (adminBranchId);
+    //   • тренер — по СВОИМ группам; тренеры групп филиала добавляются ниже
+    //     (groupCoachIds — канон lib/coaches.ts).
+    //
+    // Раньше здесь стоял СВОЙ запрос «users.branch = филиал И роль admin/coach».
+    // Для АДМИНА он совпадает с лестницей, а для ТРЕНЕРА — нет: лестница берёт
+    // филиалы тренера из ЕГО ГРУПП (branchIdsForGroups), и users.branch у тренера
+    // канон не читает вовсе (adminBranchId требует isAdmin). Расхождение давало
+    // адресата, который не может открыть тему: тренер с users.branch = X, у
+    // которого нет групп в X, попадал в пуш о филиальной теме X — а read-скоуп
+    // (chatScopeForUser) ему эту тему не давал (у него branches = []).
+    //
+    // ИНВАРИАНТ, который теперь выполняется: адресат пуша о теме ⊆ тот, кто может
+    // её открыть. Тренер филиала адресатом остаётся — по своим группам.
+    const admins = await payload.find({
       collection: 'users',
-      where: { and: [{ branch: { equals: branchId } }, { roles: { in: ['admin', 'coach'] } }] },
+      where: { and: [{ branch: { equals: branchId } }, { roles: { in: ['admin'] } }] },
       depth: 0,
       limit: 500,
       pagination: false,
       overrideAccess: true,
     })
-    for (const u of staff.docs) recipients.add(u.id)
+    for (const u of admins.docs) recipients.add(u.id)
   } else {
     // school: все подтверждённые взрослые сети (родители и персонал).
     const users = await payload.find({

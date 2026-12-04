@@ -31,6 +31,8 @@
  */
 import type { Payload } from 'payload'
 
+import { branchGroupIds } from '@/access/roles'
+
 import { DEMO_BRANCH_NAME, DEMO_EMAILS } from './constants'
 import { CONSENT_POLICY_VERSION } from '../consent'
 import { groupChildren } from '../groupChildren'
@@ -82,14 +84,9 @@ export const seedDemo = async (
   if (previousBranchId != null) {
     log(`найден предыдущий демо-филиал #${previousBranchId} — сношу содержимое`)
 
-    const groupsRes = await payload.find({
-      collection: 'groups',
-      where: { branch: { equals: previousBranchId } },
-      limit: 1000,
-      pagination: false,
-      overrideAccess: true,
-    })
-    const groupIds = groupsRes.docs.map((g) => g.id)
+    // Группы демо-филиала — по канону «группы филиала(ов)» (access/roles.ts): своя
+    // копия этого запроса стояла здесь.
+    const groupIds = await branchGroupIds({ payload }, previousBranchId)
 
     const playersRes = groupIds.length
       ? await groupChildren(payload, groupIds, { limit: 1000 })

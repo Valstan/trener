@@ -1,6 +1,7 @@
 import type { CollectionAfterChangeHook } from 'payload'
 
 import type { Announcement } from '../payload-types'
+import { branchGroupIdsFor } from '@/access/roles'
 import { buildAnnouncementMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
 import { groupChildren, parentIdsOfGroups } from '../lib/groupChildren'
@@ -27,7 +28,7 @@ export const fanOutAnnouncement: CollectionAfterChangeHook<Announcement> = async
 
   try {
     // Группы-адресаты по охвату.
-    let groupIds: number[] = []
+    let groupIds: (string | number)[] = []
     if (scope === 'group') {
       const groupId = relId(doc.group)
       if (groupId == null) return doc
@@ -37,15 +38,22 @@ export const fanOutAnnouncement: CollectionAfterChangeHook<Announcement> = async
         scope === 'branch'
           ? (doc.branches ?? []).map((b) => relId(b)).filter((v): v is number => v != null)
           : null // network — все филиалы
-      const groups = await payload.find({
-        collection: 'groups',
-        where: branchIds ? { branch: { in: branchIds } } : {},
-        depth: 0,
-        limit: 1000,
-        pagination: false,
-        overrideAccess: true,
-      })
-      groupIds = groups.docs.map((g) => g.id)
+      if (branchIds) {
+        // Группы выбранных филиалов — по канону «группы филиала(ов)»
+        // (access/roles.ts): своя копия этого запроса стояла здесь.
+        groupIds = await branchGroupIdsFor({ payload }, branchIds)
+      } else {
+        // network — все группы сети.
+        const groups = await payload.find({
+          collection: 'groups',
+          where: {},
+          depth: 0,
+          limit: 1000,
+          pagination: false,
+          overrideAccess: true,
+        })
+        groupIds = groups.docs.map((g) => g.id)
+      }
       if (!groupIds.length) return doc
     }
 
