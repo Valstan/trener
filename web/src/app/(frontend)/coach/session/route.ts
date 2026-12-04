@@ -2,7 +2,7 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { isCoach, isOwner } from '@/access/roles'
+import { isStaffRole } from '@/access/roles'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { groupChildren, parentIdsOfGroups } from '@/lib/groupChildren'
@@ -29,7 +29,9 @@ export const POST = async (req: Request): Promise<Response> => {
   try {
     const payload = await getPayload({ config })
     const { user } = await payload.auth({ headers: req.headers })
-    if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
+    // Персонал школы — по канону (access/roles.ts, isStaffRole): владелец сети,
+    // админ филиала, тренер. Границы (чьи группы) — лестница ниже.
+    if (!user || !isStaffRole(user)) return NextResponse.json({ ok: false }, { status: 401 })
 
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и разбор входа сам даёт 400 «плохой ввод».
@@ -101,7 +103,9 @@ export const PATCH = async (req: Request): Promise<Response> => {
   try {
     const payload = await getPayload({ config })
     const { user } = await payload.auth({ headers: req.headers })
-    if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
+    // Персонал школы — по канону (access/roles.ts, isStaffRole). Граница группы —
+    // гейт коллекции (adminOrCoachOwnGroup): он же отвечает, чужую ли группу трогать.
+    if (!user || !isStaffRole(user)) return NextResponse.json({ ok: false }, { status: 401 })
 
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и разбор входа сам даёт 400 «плохой ввод».

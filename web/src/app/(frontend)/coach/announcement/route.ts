@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 
-import { adminBranchId, isCoach, isFullOwner, isOwner } from '@/access/roles'
+import { adminBranchId, isFullOwner, isStaffRole } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
 import {
   MAX_ANNOUNCEMENT_BODY,
@@ -26,7 +26,9 @@ export const POST = async (req: Request): Promise<Response> => {
   try {
     const payload = await getPayload({ config })
     const { user } = await payload.auth({ headers: req.headers })
-    if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
+    // Персонал школы — по канону (access/roles.ts, isStaffRole): владелец сети,
+    // админ филиала, тренер. Границы (чьи группы/филиалы) — ниже.
+    if (!user || !isStaffRole(user)) return NextResponse.json({ ok: false }, { status: 401 })
 
     // Тело — через канон (lib/requestBody.ts): битое или не-объектное тело — пустой
     // объект, и маршрут сам отвечает 400 «плохой ввод».

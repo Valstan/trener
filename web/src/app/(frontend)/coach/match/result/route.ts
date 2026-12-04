@@ -2,7 +2,7 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { isCoach, isOwner } from '@/access/roles'
+import { isStaffRole } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
 import { groupChildren } from '@/lib/groupChildren'
 import { parseMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
@@ -20,7 +20,9 @@ export const POST = async (req: Request): Promise<Response> => {
   try {
     const payload = await getPayload({ config })
     const { user } = await payload.auth({ headers: req.headers })
-    if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
+    // Персонал школы — по канону (access/roles.ts, isStaffRole): владелец сети,
+    // админ филиала, тренер. Границы (чьи группы) — лестница ниже.
+    if (!user || !isStaffRole(user)) return NextResponse.json({ ok: false }, { status: 401 })
 
     // Тело — через канон (lib/requestBody.ts). Раньше тело читалось как
     // `parsed = (await req.json()) as …`: тело `null` — ВАЛИДНЫЙ JSON, req.json()

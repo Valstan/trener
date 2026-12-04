@@ -10,6 +10,7 @@ import {
   isDemo,
   isFullOwner,
   isParent,
+  isStaffRole,
   ownerField,
 } from './roles'
 
@@ -64,6 +65,42 @@ describe('isAdmin / isCoach / isParent', () => {
     expect(isAdmin(null)).toBe(false)
     expect(isCoach(undefined)).toBe(false)
     expect(isParent(null)).toBe(false)
+  })
+})
+
+describe('isStaffRole — канон «кто персонал школы»', () => {
+  it('персонал: владелец сети, админ филиала, тренер', () => {
+    expect(isStaffRole({ roles: ['owner'] })).toBe(true)
+    expect(isStaffRole({ roles: ['admin'] })).toBe(true)
+    expect(isStaffRole({ roles: ['coach'] })).toBe(true)
+  })
+
+  it('не персонал: родитель, ребёнок, заявитель без ролей, аноним', () => {
+    expect(isStaffRole({ roles: ['parent'] })).toBe(false)
+    expect(isStaffRole({ roles: ['child'] })).toBe(false)
+    expect(isStaffRole({ roles: [] })).toBe(false)
+    expect(isStaffRole({})).toBe(false)
+    expect(isStaffRole(null)).toBe(false)
+    expect(isStaffRole(undefined)).toBe(false)
+  })
+
+  it('роль «персонал» — это роль, а не скоуп: границу задаёт лестница', () => {
+    // Админ БЕЗ филиала проходит ролевой гейт, но его скоуп пуст (adminBranchId →
+    // null → staffScope без групп) ⇒ отказ придёт на границе группы, а не здесь.
+    expect(isStaffRole({ roles: ['admin'], branch: null })).toBe(true)
+    expect(isStaffRole({ roles: ['admin'], branch: 3 })).toBe(true)
+  })
+
+  it('несколько ролей: персонал, если есть хоть одна из трёх', () => {
+    expect(isStaffRole({ roles: ['parent', 'coach'] })).toBe(true)
+    expect(isStaffRole({ roles: ['parent', 'child'] })).toBe(false)
+  })
+
+  it('демо-персонал проходит по роли — скоуп сужает лестница', () => {
+    // Демо-изоляцию (D-029/#166) держит НЕ этот предикат, а staffScope:
+    // демо-владелец/демо-админ получают скоуп своего демо-филиала.
+    expect(isStaffRole({ roles: ['owner'], demo: true, branch: 7 })).toBe(true)
+    expect(isStaffRole({ roles: ['admin'], demo: true, branch: 7 })).toBe(true)
   })
 })
 

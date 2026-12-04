@@ -2,7 +2,7 @@ import config from '@payload-config'
 import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
-import { isCoach, isOwner } from '@/access/roles'
+import { isStaffRole } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
@@ -17,7 +17,9 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const payload = await getPayload({ config })
     const { user } = await payload.auth({ headers: req.headers })
-    if (!user || !(isCoach(user) || isOwner(user))) return NextResponse.json({ ok: false }, { status: 401 })
+    // Персонал школы — по канону (access/roles.ts, isStaffRole): владелец сети,
+    // админ филиала, тренер. Границы (чьи группы) — лестница ниже.
+    if (!user || !isStaffRole(user)) return NextResponse.json({ ok: false }, { status: 401 })
 
     const { id } = await ctx.params
     // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
