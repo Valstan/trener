@@ -15,7 +15,7 @@
 пропускался целиком — вопрос читался с `overrideAccess` без скоупа, и демо-тур видел вопрос
 живого родителя, имя и телефон; на запись (reply/status) он же получал 403 —
 чтение было шире записи. Гейт `access/demoReadScope.test.ts` расширен на отрицательную форму.
-PR [#307](https://github.com/Valstan/trener/pull/307) (код+гейт+доки), [#308](https://github.com/Valstan/trener/pull/308) (письма Мозгу).
+PR [#307](https://github.com/Valstan/trener/pull/307) (код+гейт+доки), [#308](https://github.com/Valstan/trener/pull/308) (письма Мозгу), [#309](https://github.com/Valstan/trener/pull/309) (итог нити в файлах состояния).
 Разбор — в [`COMPLETED.md`](COMPLETED.md).
 **Updated:** 2026-12-04, PC79
 **Branch:** `main`

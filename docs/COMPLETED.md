@@ -2923,5 +2923,5 @@ if (!isOwner(user)) {
 PR [#307](https://github.com/Valstan/trener/pull/307) (ветка `fix/demo-owner-question-thread-scope`;
 в теле PR — «Промт КАРМАНА #1238» и границы). Письмо Мозгу по нити — PR
 [#308](https://github.com/Valstan/trener/pull/308) (ветка `docs/mailbox-gate-blind-spot-letter`).
-Итог нити (handoff + этот журнал) — отдельный PR.
+Итог нити (handoff + этот журнал) — PR [#309](https://github.com/Valstan/trener/pull/309).
 
