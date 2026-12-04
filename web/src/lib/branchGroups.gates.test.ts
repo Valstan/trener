@@ -139,15 +139,20 @@ describe('лестница скоупов персонала — одна (ADR-0
       (args) => /collection:\s*'users'/.test(args) && /branch:\s*\{/.test(args),
     )
     // Запрос «персонал филиала» есть — иначе проверка ниже была бы пустой.
-    expect(staffQueries.length).toBe(1)
+    expect(staffQueries.length).toBeGreaterThan(0)
     // Роль тренера по users.branch — расхождение с лестницей: возвращать нельзя.
-    expect(staffQueries[0]).not.toMatch(/'coach'/)
+    // Проверяем ВСЕ такие запросы: новый запрос «персонал филиала» тоже не должен
+    // приносить тренера по users.branch.
+    for (const args of staffQueries) {
+      expect(args).not.toMatch(/'coach'/)
+    }
   })
 
   it('тренер филиала — адресат по своим группам, а не по users.branch', () => {
     // Второй потребитель лестницы в том же файле: тренеры групп. Он читает
     // канон «тренеры группы» (lib/coaches.ts), а не список тренеров по филиалу.
+    // Проверка на ВЫЗОВ с аргументом, а не на импорт: импорт без вызова — мёртвый код.
     const code = readFileSync(join(SRC, ...CHAT_RECIPIENTS.split('/')), 'utf8')
-    expect(code).toMatch(/groupCoachIds\(/)
+    expect(code).toMatch(/groupCoachIds\(\s*[a-z]/)
   })
 })
