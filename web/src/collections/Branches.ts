@@ -1,5 +1,7 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
 
+import { collectionDateValidate } from '@/lib/clientInput'
+
 import { adminOnly } from '../access/adminOnly'
 import { adminBranchId, isDemo, isFullOwner, ownerField } from '../access/roles'
 
@@ -92,12 +94,17 @@ export const Branches: CollectionConfig = {
           name: 'processorAgreementSignedAt',
           type: 'date',
           label: 'Договор поручения подписан',
+          // Канон проверки даты на пути записи коллекции (lib/clientInput.ts):
+          // дату вводит владелец в админке, и несуществующая дата тихо
+          // превращалась в другую (30 февраля → 2 марта).
+          validate: collectionDateValidate('«Договор поручения подписан» — несуществующая дата'),
           admin: { date: { pickerAppearance: 'dayOnly' } },
         },
         {
           name: 'rknNotifiedAt',
           type: 'date',
           label: 'Уведомление РКН подано школой',
+          validate: collectionDateValidate('«Уведомление РКН подано школой» — несуществующая дата'),
           admin: {
             date: { pickerAppearance: 'dayOnly' },
             description: 'Справочная дата. Уведомление подаёт школа-оператор, не платформа.',

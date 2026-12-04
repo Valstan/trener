@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  collectionDateValidate,
   isRealClientDate,
   isRealClientDateChange,
   parseDateParam,
@@ -232,5 +233,79 @@ describe('канон календарной реальности на пути �
     // серверный код (сиды) присылает осознанный момент.
     expect(isRealClientDateChange(new Date('2026-02-30'), '2026-01-01')).toBe(true)
     expect(isRealClientDateChange(new Date('мусор'), '2026-01-01')).toBe(false)
+  })
+})
+
+// Проверка даты на пути записи коллекции (админка Payload, REST-PATCH).
+//
+// ГЛАВНОЕ, ЧТО ЗДЕСЬ ПРОВЕРЯЕТСЯ. Кастомная `validate` поля ВЫТЕСНЯЕТ штатную
+// проверку поля типа `date` (payload/dist/fields/config/sanitize.js), а «поле
+// обязательное» проверяет ИМЕННО штатная (payload/dist/fields/validations.js —
+// больше её нет нигде). Значит кастомная проверка обязана взять обязательность
+// на себя — иначе она теряется МОЛЧА: «Оплачено по» (required: true) можно было
+// не заполнить, проверка проходила, а запись падала уже на NOT NULL в БД.
+describe('канон проверки даты на пути записи коллекции (collectionDateValidate)', () => {
+  const NOT_REAL = '«Дата» — несуществующая дата'
+  // Переводчик Payload в тесте: возвращает сам ключ — так видно, КАКОЙ отказ.
+  const req = { t: (key: string) => key }
+
+  it('обязательное поле без значения отвергается (обязательность НЕ теряется)', () => {
+    const validate = collectionDateValidate(NOT_REAL)
+    expect(validate(undefined, { req, required: true })).toBe('validation:required')
+    expect(validate(null, { req, required: true })).toBe('validation:required')
+    expect(validate('', { req, required: true })).toBe('validation:required')
+  })
+
+  it('необязательное поле без значения — обычное «не задано»', () => {
+    const validate = collectionDateValidate(NOT_REAL)
+    expect(validate(undefined, { req })).toBe(true)
+    expect(validate(null, { req })).toBe(true)
+    expect(validate('', { req })).toBe(true)
+  })
+
+  it('мусор вместо даты отвергается тем же отказом, что у штатной проверки', () => {
+    const validate = collectionDateValidate(NOT_REAL)
+    expect(validate('мусор', { req, required: true, previousValue: '2026-01-01' })).toBe(
+      'validation:notValidDate',
+    )
+    expect(validate(new Date('мусор'), { req, required: true, previousValue: '2026-01-01' })).toBe(
+      'validation:notValidDate',
+    )
+  })
+
+  it('несуществующая дата отвергается текстом поля', () => {
+    const validate = collectionDateValidate(NOT_REAL)
+    expect(validate('2026-02-30', { req, required: true, previousValue: '2026-01-01' })).toBe(NOT_REAL)
+    expect(validate('2026-02-29', { req, required: true, previousValue: '2026-01-01' })).toBe(NOT_REAL)
+  })
+
+  it('настоящая дата проходит — поведение прежнее', () => {
+    const validate = collectionDateValidate(NOT_REAL)
+    expect(validate('2026-12-31', { req, required: true, previousValue: '2026-01-01' })).toBe(true)
+    expect(validate('2024-02-29', { req, required: true, previousValue: '2026-01-01' })).toBe(true)
+    expect(validate('2026-12-31T18:00:00.000Z', { req, required: true, previousValue: '2026-01-01' })).toBe(true)
+  })
+
+  it('НЕИЗМЕНИВШЕЕСЯ значение не судится — запись остаётся правоспособной', () => {
+    const validate = collectionDateValidate(NOT_REAL)
+    expect(validate('2026-02-30', { req, required: true, previousValue: '2026-02-30' })).toBe(true)
+  })
+
+  it('дополнительное правило поля выполняется ПОСЛЕ канона', () => {
+    // Порядок дат в коллекции оплат — отдельное правило поля, и оно должно
+    // сработать раньше, чем канон сочтёт дату несуществующей? Нет — наоборот:
+    // сначала канон (форма и календарь), потом правило поля.
+    const validate = collectionDateValidate(NOT_REAL, (value, { siblingData }) => {
+      const until = typeof value === 'string' ? value : ''
+      const from = typeof siblingData?.paidFrom === 'string' ? siblingData.paidFrom : null
+      return from !== null && from > until ? 'порядок нарушен' : true
+    })
+    expect(validate('2026-12-31', { req, required: true, previousValue: '2026-01-01', siblingData: { paidFrom: '2027-01-01' } })).toBe(
+      'порядок нарушен',
+    )
+    // Канон отверг несуществующую дату — до правила поля дело не дошло.
+    expect(validate('2026-02-30', { req, required: true, previousValue: '2026-01-01', siblingData: { paidFrom: '2027-01-01' } })).toBe(
+      NOT_REAL,
+    )
   })
 })

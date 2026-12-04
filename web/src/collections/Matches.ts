@@ -6,6 +6,7 @@ import { adminOrStaffField } from '../access/roles'
 import { cleanupMatchRelations } from '../hooks/cleanupMatchRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutMatchChange } from '../hooks/fanOutMatchChange'
+import { collectionDateValidate } from '@/lib/clientInput'
 import { MAX_MATCH_LOCATION, MAX_MATCH_NOTE, MAX_MATCH_OPPONENT } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 import { validateScorersGroup, MAX_MATCH_SCORE, MAX_SCORER_GOALS } from '@/lib/matches'
@@ -105,6 +106,11 @@ export const Matches: CollectionConfig = {
       label: 'Дата матча',
       required: true,
       index: true,
+      // Канон проверки даты на пути записи коллекции (lib/clientInput.ts). На
+      // маршрутах (/coach/match) правило уже было, а на пути «правка через админку
+      // Payload / REST-PATCH» — нет: «2026-02-30» (30 февраля) JS разбирает в
+      // 2 марта, и дата матча тихо менялась на другую.
+      validate: collectionDateValidate('«Дата матча» — несуществующая дата'),
       admin: {
         date: { pickerAppearance: 'dayAndTime' },
       },

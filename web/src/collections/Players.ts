@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig, Where } from 'payload'
+import { collectionDateValidate } from '@/lib/clientInput'
 import { MAX_PLAYER_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
@@ -93,6 +94,10 @@ export const Players: CollectionConfig = {
       name: 'dateOfBirth',
       type: 'date',
       label: 'Дата рождения',
+      // Канон проверки даты на пути записи коллекции (lib/clientInput.ts): дата
+      // вводится человеком (маршрут /account/child-account, админка), и
+      // несуществующая дата («2026-02-30») тихо превращалась в 2 марта.
+      validate: collectionDateValidate('«Дата рождения» — несуществующая дата'),
       access: { create: ownerField, update: ownerField },
       admin: { description: 'Только для возрастной группы; не показывается участникам чатов.' },
     },
