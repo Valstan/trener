@@ -108,7 +108,7 @@ describe('пуш родителю без активного согласия н�
   })
 
   it('не-родителю согласие не спрашивается вовсе (тренер/админ/владелец)', async () => {
-    const { payload, count, find } = mockPayload({
+    const { payload, count } = mockPayload({
       user: { id: 5, demo: false, roles: ['coach'] } as unknown as Record<string, unknown>,
       consents: 0,
       devices: [device],

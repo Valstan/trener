@@ -47,13 +47,25 @@ const walk = (dir: string): string[] => {
   return out
 }
 
-const sources = (): { rel: string; code: string }[] =>
-  walk(SRC)
-    .filter((file) => !file.endsWith(SELF))
-    .map((file) => ({
+// Дерево читается ОДИН раз на запуск тест-файла: содержимое исходников во время
+// прогона не меняется, а каждый тест раньше перечитывал всю папку заново — на
+// полном прогоне (140 файлов, параллельно) один из тестов успевал превысить
+// таймаут в 5 с, и гейт краснел на ПРАВИЛЬНОМ коде. Кэш ничего не меняет в том,
+// что гейт проверяет: он читает те же файлы, просто один раз.
+let cachedSources: { rel: string; code: string }[] | null = null
+
+const allSources = (): { rel: string; code: string }[] => {
+  if (!cachedSources) {
+    cachedSources = walk(SRC).map((file) => ({
       rel: relative(SRC, file).split(sep).join('/'),
       code: readFileSync(file, 'utf8'),
     }))
+  }
+  return cachedSources
+}
+
+const sources = (): { rel: string; code: string }[] =>
+  allSources().filter(({ rel }) => !rel.endsWith(SELF))
 
 /**
  * Исходники без тестов — для проверок «инлайновой копии правила нет».
@@ -211,6 +223,30 @@ const hasOwnGroupChildrenQuery = (code: string): boolean => {
     if (!/\.find\(\s*\{/.test(before)) continue
     const after = code.slice(match.index, match.index + 260)
     if (/where:\s*\{\s*group\s*:/.test(after)) return true
+  }
+  return false
+}
+
+/**
+ * Есть ли в коде СВОЯ сборка «родителей детей групп».
+ *
+ * Форма копии: `const <set> = new Set<number>()` и в `<set>.add(...)` кладётся
+ * ИСКЛЮЧИТЕЛЬНО `x.parentId` — то есть множество родителей собрано вручную.
+ *
+ * Отличаем от ДРУГИХ правил: если в то же множество кладут ещё что-то
+ * (`x.accountId`, `coachId`, `u.id` — набор «тренеры + родители + дети»,
+ * «адресаты комментария», «адресаты чата»), это не копия правила «родители детей
+ * групп», а другое правило, и гейт его не трогает.
+ */
+const hasOwnParentIdsSet = (code: string): boolean => {
+  const decl = /const\s+(\w+)\s*=\s*new\s+Set<number>\s*\(\s*\)/g
+  let match: RegExpExecArray | null
+  while ((match = decl.exec(code)) !== null) {
+    const name = match[1]
+    const adds = code.match(new RegExp(`${name}\\.add\\s*\\(([^)]*)\\)`, 'g')) ?? []
+    if (!adds.length) continue
+    const onlyParents = adds.every((call) => /\w+\.parentId\b/.test(call))
+    if (onlyParents) return true
   }
   return false
 }
@@ -513,6 +549,30 @@ describe('канон правил — в одном месте (ADR-0011)', () =
     const offenders = prodSources()
       .filter(({ rel }) => rel !== GROUP_CHILDREN_HOME)
       .filter(({ code }) => hasOwnGroupChildrenQuery(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('правило «родители детей групп» определено ровно в одном месте — lib/groupChildren.ts', () => {
+    const offenders = sources()
+      .filter(({ rel }) => rel !== GROUP_CHILDREN_HOME)
+      .filter(({ code }) => /const\s+parentIdsOfGroups\b/.test(code))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('своей сборки «родителей детей групп» в проде нет (Set, в который кладут ТОЛЬКО parentId)', () => {
+    // Копия стояла в hooks/fanOutAnnouncement.ts: `new Set<number>()` + цикл
+    // `if (c.parentId != null) parentIds.add(c.parentId)` — вторая реализация
+    // правила, которое уже было в каноне (`parentIdsOfGroups`).
+    //
+    // Ловится ТОЛЬКО множество, в которое кладут ИСКЛЮЧИТЕЛЬНО parentId. Наборы
+    // «смешанные» (тренеры + родители + аккаунты детей — например, в
+    // fanOutMatchComment и chatRecipients) — это ДРУГИЕ правила («кому адресат»),
+    // и гейт их не трогает.
+    const offenders = prodSources()
+      .filter(({ rel }) => rel !== GROUP_CHILDREN_HOME)
+      .filter(({ code }) => hasOwnParentIdsSet(stripComments(code)))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })
