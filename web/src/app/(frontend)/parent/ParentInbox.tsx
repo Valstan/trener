@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 
-type RsvpResponse = 'going' | 'not_going'
+import { RsvpResponse, submitRsvp } from '@/lib/rsvp'
 
 type InboxChild = { id: number; name: string; rsvp: RsvpResponse | null }
 
@@ -56,7 +56,22 @@ export const ParentInbox = ({ items: initial }: { items: InboxItem[] }) => {
   }
 
   // RSVP «придём / не придём» по (session × ребёнок). Оптимистично, 1 тап.
+  //
+  // Отправка — по канону (lib/rsvp.ts, submitRsvp), и ответ сервера СМОТРИМ.
+  // Раньше здесь стоял голый `await fetch(...)` без проверки кода ответа: родитель
+  // видел «Придём» даже когда сервер отказал — 400 (тренировка уже не из группы
+  // ребёнка, например после перевода ребёнка в другую группу), 403 (ребёнок не
+  // этот), 404, 401, 500 (гонка двух параллельных тапов — маршрут прямо
+  // документирует «родитель ретраит»). Ответ терялся молча: у тренера на
+  // coverage-экране ребёнок оставался «не ответил», а родитель повторно не
+  // отвечал — UI показывал, что ответ уже есть.
+  //
+  // Теперь отказ сервера откатывает выбор и показывает ошибку — ровно как на
+  // карточке тренировки (RsvpButtons): одно правило на двух экранах.
   const setRsvp = async (sessionId: number, childId: number, response: RsvpResponse) => {
+    // Прежний ответ по этому ребёнку — чтобы откатить выбор при отказе сервера.
+    const previous =
+      items.find((i) => i.sessionId === sessionId)?.children.find((c) => c.id === childId)?.rsvp ?? null
     setItems((prev) =>
       prev.map((i) =>
         i.sessionId === sessionId
@@ -64,14 +79,15 @@ export const ParentInbox = ({ items: initial }: { items: InboxItem[] }) => {
           : i,
       ),
     )
-    try {
-      await fetch('/parent/rsvp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, playerId: childId, response }),
-      })
-    } catch {
-      // оптимистично оставляем выбор; повторный тап/перезагрузка сверят с сервером
+    if (!(await submitRsvp(sessionId, childId, response))) {
+      setItems((prev) =>
+        prev.map((i) =>
+          i.sessionId === sessionId
+            ? { ...i, children: i.children.map((c) => (c.id === childId ? { ...c, rsvp: previous } : c)) }
+            : i,
+        ),
+      )
+      setError('Не удалось сохранить ответ — попробуйте ещё раз.')
     }
   }
 
