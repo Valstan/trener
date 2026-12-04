@@ -2696,6 +2696,13 @@ if (typeof value !== 'string' && !(value instanceof Date)) return true // requir
   #965, #932, #918, #902, #891, #537, #523). Пункт в
   [`PENDING_FOLLOWUPS.md`](PENDING_FOLLOWUPS.md).
 
+PR [#301](https://github.com/Valstan/trener/pull/301) (ветка
+`refactor/collection-date-canon`; в теле PR — «Промт КАРМАНА #1220» и границы). Письма Мозгу
+по нити — PR [#302](https://github.com/Valstan/trener/pull/302): отчёт
+`mailbox/to-brain/2026-12-04-report-thread-1220-maintenance.md` и находка в пул
+(`2026-12-04-idea-custom-validate-replaces-payload-default` — «своя `validate` вытесняет
+штатную проверку поля Payload, и `required`/`min`/`max` теряются молча»).
+
 ## Журнал прода — снято 14.09, строка отчёта закрыта
 
 Зонды сканеров у нас **были**, и почерк тот же, что описал Мозг по порталу:
