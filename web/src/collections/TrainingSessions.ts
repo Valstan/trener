@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig } from 'payload'
+import { collectionDateValidate } from '@/lib/clientInput'
 import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
@@ -83,6 +84,12 @@ export const TrainingSessions: CollectionConfig = {
       type: 'date',
       label: 'Начало',
       required: true,
+      // Канон проверки даты на пути записи коллекции (lib/clientInput.ts). На
+      // маршрутах (/coach/session) правило уже было, а на пути «правка через
+      // админку Payload / REST-PATCH» — нет: «2026-02-30» (30 февраля) JS
+      // разбирает в 2 марта, и тренировка тихо уезжала на другую дату (пуши
+      // родителям уходили на неё).
+      validate: collectionDateValidate('«Начало» — несуществующая дата'),
       admin: {
         date: { pickerAppearance: 'dayAndTime' },
       },
@@ -91,6 +98,9 @@ export const TrainingSessions: CollectionConfig = {
       name: 'endDate',
       type: 'date',
       label: 'Окончание',
+      // Тот же канон, что у «Начала»: окончание — тоже дата, которую вводит
+      // человек, и несуществующая дата (30 февраля) тихо становилась 2 марта.
+      validate: collectionDateValidate('«Окончание» — несуществующая дата'),
       admin: {
         date: { pickerAppearance: 'dayAndTime' },
       },

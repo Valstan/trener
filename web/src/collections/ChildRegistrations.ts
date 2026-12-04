@@ -3,6 +3,7 @@ import type { Access, CollectionConfig } from 'payload'
 import { ownRecordsScope } from '../access/readScope'
 import { isFullOwner } from '../access/roles'
 import { fanOutRegistration } from '../hooks/fanOutRegistration'
+import { collectionDateValidate } from '@/lib/clientInput'
 import { MAX_CHILD_NAME, MAX_PARENT_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
@@ -29,7 +30,12 @@ export const ChildRegistrations: CollectionConfig = {
   fields: [
     { name: 'account', type: 'relationship', relationTo: 'users', required: true, unique: true, index: true },
     { name: 'childName', type: 'text', required: true, maxLength: MAX_CHILD_NAME },
-    { name: 'dateOfBirth', type: 'date', required: true },
+    {
+      name: 'dateOfBirth',
+      type: 'date',
+      required: true,
+      validate: collectionDateValidate('«Дата рождения» — несуществующая дата'),
+    },
     { name: 'parentName', type: 'text', required: true, maxLength: MAX_PARENT_NAME },
     { name: 'proposedParent', type: 'relationship', relationTo: 'users', index: true, filterOptions: () => ({ roles: { in: ['parent'] } }) },
     { name: 'branch', type: 'relationship', relationTo: 'branches', index: true },

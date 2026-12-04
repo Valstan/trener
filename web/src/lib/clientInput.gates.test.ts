@@ -137,9 +137,19 @@ const DATE_CANON_CONSUMERS = [
  * `subscriptions` две даты — «оплачено с» и «оплачено по», — а канон читался
  * только для второй: «2026-02-30» (30 февраля) проходило и ТИХО превращалось
  * в 2 марта в журнале оплат.
+ *
+ * Список полный: каждая дата, которую вводит человек, обязана проверяться
+ * каноном. Поведенческая проверка этого — в
+ * collections/collectionDate.gates.test.ts (там же — перечень дат серверных).
  */
 const COLLECTION_DATE_FIELDS: { file: string; fields: string[] }[] = [
   { file: 'collections/Subscriptions.ts', fields: ['paidFrom', 'paidUntil'] },
+  { file: 'collections/TrainingSessions.ts', fields: ['startDate', 'endDate'] },
+  { file: 'collections/Matches.ts', fields: ['matchDate'] },
+  { file: 'collections/ChildRegistrations.ts', fields: ['dateOfBirth'] },
+  { file: 'collections/Players.ts', fields: ['dateOfBirth'] },
+  { file: 'collections/Branches.ts', fields: ['processorAgreementSignedAt', 'rknNotifiedAt'] },
+  { file: 'collections/LegalDocuments.ts', fields: ['publishedAt'] },
 ]
 
 /**
@@ -238,7 +248,7 @@ describe('правило разбора клиентского ввода — в
     expect(
       code,
       `${file}: правило разбора даты читается не из канона (lib/clientInput)`,
-    ).toMatch(/parseDateParam|isRealClientDate/)
+    ).toMatch(/parseDateParam|isRealClientDate|collectionDateValidate/)
   })
 
   it('правило разбора даты читают все известные потребители', () => {
@@ -246,7 +256,7 @@ describe('правило разбора клиентского ввода — в
     // даты обязан прийти в канон.
     const consumers = serverSources()
       .filter(({ rel }) => rel !== CANON_HOME)
-      .filter(({ code }) => /parseDateParam|isRealClientDate/.test(code))
+      .filter(({ code }) => /parseDateParam|isRealClientDate|collectionDateValidate/.test(code))
       .map(({ rel }) => rel)
     for (const expected of DATE_CANON_CONSUMERS) expect(consumers).toContain(expected)
   })
@@ -263,7 +273,7 @@ describe('правило разбора клиентского ввода — в
         expect(
           block,
           `${file}: поле ${field} не проверяет календарную реальность по канону (lib/clientInput)`,
-        ).toMatch(/isRealClientDate/)
+        ).toMatch(/isRealClientDate|collectionDateValidate/)
       }
     },
   )

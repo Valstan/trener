@@ -228,3 +228,104 @@ export const parseDateParam = (value: unknown): string | null => {
   const [year, month, day] = trimmed.split('-').map(Number)
   return realCalendarDate(year, month, day) ? trimmed : null
 }
+
+// ─── Проверка даты на ПУТИ ЗАПИСИ КОЛЛЕКЦИИ (админка, REST-PATCH) ───────────
+//
+// ГДЕ ЖИВЁТ ПРАВИЛО. Правило «календарная дата существует» проверяется на трёх
+// слоях:
+//
+//   • маршрут (app/**/route.ts) — по канону (isRealClientDate);
+//   • путь записи коллекции (админка Payload, REST-PATCH) — по канону
+//     (isRealClientDateChange);
+//   • штатная проверка поля типа `date` в Payload — «!isNaN(Date.parse(value))».
+//
+// Третий слой НЕ отвергает несуществующую дату: JS разбирает «2026-02-30» в
+// 2 марта, и правка тренировки или матча в админке тихо меняла дату на 2 марта
+// (на маршрутах тот же ввод отвергается — расхождение путей). Правило на этом
+// слое знало только ОДНУ дату из двух в коллекции оплат, а в остальных
+// коллекциях с клиентскими датами — не знало вовсе.
+//
+// ⚠️ ПОЧЕМУ ПРАВИЛО ЖИВЁТ В ФУНКЦИИ, А НЕ ПОВТОРЯЕТСЯ В КАЖДОМ ПОЛЕ. Кастомная
+// `validate` ВЫТЕСНЯЕТ штатную проверку поля: Payload ставит свою проверку поля
+// типа `date` только если кастомной нет (payload/dist/fields/config/sanitize.js),
+// а «поле обязательное» проверяется ИМЕННО в штатной
+// (payload/dist/fields/validations.js — больше этой проверки нет нигде).
+// Значит кастомная проверка обязана взять на себя всё, что делала штатная, —
+// иначе правило теряется ТИХО:
+//
+//   • «поле обязательное» — иначе «Оплачено по» (required: true) можно было бы
+//     не заполнить: проверка проходила, а запись падала уже на NOT NULL в БД
+//     (500 вместо отказа по вводу);
+//   • «это вообще дата» — мусор отвергается и календарной проверкой, но ТЕКСТ
+//     отказа должен быть ШТАТНЫМ («не дата»), а не «несуществующая дата»: клиент
+//     ждёт текст Payload, а не текст поля.
+//
+// Канон ниже повторяет семантику штатной проверки Payload (те же тексты отказа —
+// через `req.t`) и ДОБАВЛЯЕТ ровно одно новое правило: календарную реальность.
+//
+// ЧТО НЕ МЕНЯЕТСЯ. Для валидного ввода поведение прежнее: те же даты принимаются,
+// те же отказы с теми же текстами. Судится ТОЛЬКО изменившееся значение: Payload
+// проверяет и СОХРАНЁННОЕ значение поля, а судить его нельзя — иначе запись с
+// нестандартной датой стала бы непробиваемой для ЛЮБОЙ правки (ровно тот случай,
+// о котором сказано в hooks/guardSessionRange.ts).
+//
+// Гейт на возврат копии правила и на потерю обязательности —
+// collections/collectionDate.gates.test.ts.
+
+/** Ключи переводов Payload, которые использует канон. */
+type CollectionDateTranslationKey = 'validation:required' | 'validation:notValidDate'
+
+/** Опции, которые Payload передаёт полевой проверке (`validate`). */
+export type CollectionDateOptions = {
+  /**
+   * Переводчик Payload — тексты штатной проверки поля (те же, что у Payload).
+   *
+   * Ключи — узким набором: `TFunction` Payload принимает ключ из перечисления
+   * известных переводов, и функция с широким `key: string` ему не подошла бы
+   * (тип параметра проверяется contravariant'но).
+   */
+  req: { t: (key: CollectionDateTranslationKey, vars?: Record<string, unknown>) => string }
+  /** Сохранённое значение поля: его судить нельзя. */
+  previousValue?: unknown
+  /** Поле обязательное? Payload кладёт это в опции сам (в `validate` приходит ...field). */
+  required?: boolean
+  /** Соседние поля — для правил, где дата сравнивается с другой датой. */
+  siblingData?: Record<string, unknown>
+}
+
+/** Дополнительное правило поля — выполняется ПОСЛЕ канона (например, порядок двух дат). */
+export type CollectionDateExtra = (
+  value: unknown,
+  options: CollectionDateOptions,
+) => true | string
+
+/**
+ * Проверка даты на пути записи коллекции (админка Payload, REST-PATCH).
+ *
+ * Собирает в одном месте всё, что проверяет штатная проверка поля типа `date`,
+ * плюс календарную реальность. Вызывается как `validate` поля:
+ *
+ *     validate: collectionDateValidate('«Оплачено по» — несуществующая дата')
+ *
+ * @param notRealDateMessage текст отказа для даты, которой нет в календаре
+ * @param extra дополнительное правило поля (порядок дат и т.п.)
+ */
+export const collectionDateValidate =
+  (notRealDateMessage: string, extra?: CollectionDateExtra) =>
+  (value: unknown, options: CollectionDateOptions): true | string => {
+    const { req, previousValue, required } = options
+    // 1. «поле обязательное» — штатная проверка Payload отдаёт это ТЕКСТОМ
+    //    «Это обязательное поле.». Кастомная проверка её вытесняет, поэтому
+    //    повторяем здесь — иначе required перестаёт проверяться вовсе.
+    if (!value) return required ? req.t('validation:required') : true
+    // 2. «это вообще дата» — тот же отказ, что у штатной проверки Payload.
+    if (value instanceof Date) {
+      if (Number.isNaN(value.getTime())) return req.t('validation:notValidDate', { value })
+    } else if (Number.isNaN(Date.parse(String(value)))) {
+      return req.t('validation:notValidDate', { value })
+    }
+    // 3. Календарная реальность — по канону; судится ТОЛЬКО изменившееся значение.
+    if (!isRealClientDateChange(value, previousValue)) return notRealDateMessage
+    // 4. Дополнительное правило поля.
+    return extra ? extra(value, options) : true
+  }

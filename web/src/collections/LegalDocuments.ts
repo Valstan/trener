@@ -1,5 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
+import { collectionDateValidate } from '@/lib/clientInput'
 import { isFullOwner } from '../access/roles'
 import { guardLegalDocument } from '../hooks/guardLegalDocument'
 
@@ -82,6 +83,10 @@ export const LegalDocuments: CollectionConfig = {
       type: 'date',
       label: 'Опубликован',
       index: true,
+      // Канон проверки даты на пути записи коллекции (lib/clientInput.ts): дату
+      // вводит владелец в админке, и несуществующая дата тихо превращалась в
+      // другую (30 февраля → 2 марта).
+      validate: collectionDateValidate('«Опубликовано» — несуществующая дата'),
       admin: {
         position: 'sidebar',
         description: 'Пусто — черновик. С датой — действует; текст заморожен навсегда.',
