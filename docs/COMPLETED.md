@@ -2133,7 +2133,8 @@ join-ссылке (`lib/auth/invite.ts`) ребёнка вообще созда�
   (тот же блокер, что у ниток #1127, #1107, #1088, #1058, #1032, #965, #932, #918,
   #902, #891, #537, #523).
 
-PR [#289](https://github.com/Valstan/trener/pull/289) (смержен, ветка снесена). Письмо
+PR [#289](https://github.com/Valstan/trener/pull/289) (смержен, ветка снесена); на прод
+уехало автодеплоем проекта (своя автоматика от `workflow_run`) — смоук зелёный. Письмо
 Мозгу — в том же PR: `mailbox/to-brain/2026-12-04-report-thread-1143-maintenance.md`
 (отчёт по нити) и
 `mailbox/to-brain/2026-12-04-idea-gate-covers-one-form-only.md`
