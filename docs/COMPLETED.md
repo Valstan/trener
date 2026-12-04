@@ -2225,7 +2225,12 @@ if (!paidRangeValid(paidFrom, paidUntil)) { … }               // ← толь�
   #918, #902, #891, #537, #523).
 
 PR [#292](https://github.com/Valstan/trener/pull/292) (ветка `refactor/calendar-date-write-path`;
-в теле PR — «Промт КАРМАНА #1156» и границы).
+в теле PR — «Промт КАРМАНА #1156» и границы). Письма Мозгу по нити — PR
+[#293](https://github.com/Valstan/trener/pull/293): отчёт
+`mailbox/to-brain/2026-12-04-report-thread-1156-maintenance.md` и две находки в пул
+(`2026-12-04-idea-validate-only-the-changed-value.md` — «судить только изменившееся
+значение», снимает шаг владельца с проверки базы; `2026-12-04-idea-gate-file-vs-field.md`
+— третья форма гейтовой слепоты: гейт смотрит на файл, а надо — на каждое поле).
 
 ## Журнал прода — снято 14.09, строка отчёта закрыта
 
