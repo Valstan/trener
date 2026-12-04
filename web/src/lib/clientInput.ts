@@ -329,3 +329,125 @@ export const collectionDateValidate =
     // 4. Дополнительное правило поля.
     return extra ? extra(value, options) : true
   }
+
+// ─── Проверка числа на ПУТИ ЗАПИСИ КОЛЛЕКЦИИ (админка, REST-PATCH) ───────────
+//
+// ТОТ ЖЕ КЛАСС ДЕФЕКТА, что у даты выше: кастомная `validate` ВЫТЕСНЯЕТ штатную
+// проверку поля (payload/dist/fields/config/sanitize.js:153 — свою проверку поля
+// Payload ставит ТОЛЬКО если кастомной нет), а в штатной проверке поля типа
+// `number` живут ВСЕ ограничения сразу: «поле обязательное», «это вообще
+// число», `min` и `max` (payload/dist/fields/validations.js). Значит кастомная
+// проверка обязана взять на себя всё, что делала штатная, — иначе ограничение,
+// объявленное в конфиге поля, просто НЕ ВЫПОЛНЯЕТСЯ.
+//
+// Что было из-за этого. У полей счёта матча объявлены `min: 0` и
+// `max: MAX_MATCH_SCORE` (999), и своя проверка («счёт вводится целиком»)
+// эти границы вытеснила. Замерено живьём на стенде (04.12): PATCH
+// /api/matches/:id с `{"scoreOur": 1000, "scoreOpponent": 1000}` отвечал
+// 200 — и счёт 1000 МОЛЧА ПИСАЛСЯ в базу (колонка `numeric`, без
+// CHECK-ограничения); счёт -1 — тоже. Маршруты /coach/match и
+// /coach/match/result тот же ввод отвергали (400): то же правило на трёх
+// путях записи, а на двух из них.
+//
+// КАНОН. Проверка числа повторяет семантику штатной проверки Payload (те же
+// тексты отказа — через `req.t`) и ничего сверх неё не добавляет:
+// «поле обязательное» → «Это обязательное поле.», «это вообще число» →
+// «Пожалуйста, введите корректный номер.», границы → штатные «больше/меньше
+// допустимого значения».
+//
+// ГРАНИЦЫ берутся ИЗ САМОГО ПОЛЯ: Payload передаёт в опции проверки всю
+// конфигурацию поля (`...field`), поэтому `min`/`max` объявляются ОДИН раз —
+// в конфиге поля, и канон их читает, а не знает свои.
+//
+// ЧТО НЕ МЕНЯЕТСЯ. Для валидного ввода поведение прежнее: те же значения
+// принимаются, те же отказы с теми же текстами. Судится ТОЛЬКО изменившееся
+// значение: Payload проверяет и СОХРАНЁННОЕ значение поля, а судить его
+// нельзя — иначе запись, где счёт уже вышел за границу (такое значение могло
+// попасть в базу до починки), стала бы непробиваемой для ЛЮБОЙ правки (ровно
+// тот случай, о котором сказано в hooks/guardSessionRange.ts).
+//
+// Гейт на возврат копии правила и на потерю границ —
+// collections/collectionNumber.gates.test.ts.
+
+/** Ключи переводов Payload, которые использует канон. */
+type CollectionNumberTranslationKey =
+  | 'validation:required'
+  | 'validation:enterNumber'
+  | 'validation:greaterThanMax'
+  | 'validation:lessThanMin'
+  | 'general:value'
+
+/** Опции, которые Payload передаёт полевой проверке (`validate`). */
+export type CollectionNumberOptions = {
+  /**
+   * Переводчик Payload — тексты штатной проверки поля (те же, что у Payload).
+   *
+   * Ключи — узким набором: `TFunction` Payload принимает ключ из перечисления
+   * известных переводов, и функция с широким `key: string` ему не подошла бы
+   * (тип параметра проверяется contravariant'но).
+   */
+  req: { t: (key: CollectionNumberTranslationKey, vars?: Record<string, unknown>) => string }
+  /** Сохранённое значение поля: его судить нельзя. */
+  previousValue?: unknown
+  /** Поле обязательное? Payload кладёт это в опции сам (в `validate` приходит ...field). */
+  required?: boolean
+  /** Нижняя граница — из конфигурации поля (`min`). */
+  min?: number | null
+  /** Верхняя граница — из конфигурации поля (`max`). */
+  max?: number | null
+  /** Соседние поля — для правил, где значение сравнивается с соседним. */
+  siblingData?: Record<string, unknown>
+}
+
+/** Дополнительное правило поля — выполняется ПОСЛЕ канона. */
+export type CollectionNumberExtra = (
+  value: unknown,
+  options: CollectionNumberOptions,
+) => true | string
+
+/**
+ * Число ли значение — ровно по смыслу штатной проверки Payload
+ * (payload/dist/utilities/isNumber.js): пустая строка и null/undefined — не
+ * число; остальное — число, если `Number(value)` не NaN.
+ */
+const isNumberValue = (value: unknown): boolean => {
+  if (value === null || value === undefined) return false
+  if (typeof value === 'string' && value.trim() === '') return false
+  return !Number.isNaN(Number(value))
+}
+
+/**
+ * Проверка числа на пути записи коллекции (админка Payload, REST-PATCH).
+ *
+ * Возвращает `validate` поля: повторяет штатную проверку Payload для поля типа
+ * `number` (обязательность, «это число», `min`/`max`) — то, что кастомная
+ * проверка вытесняет, — и затем выполняет дополнительное правило поля.
+ *
+ *     validate: collectionNumberValidate((value, { siblingData }) => …)
+ *
+ * @param extra дополнительное правило поля (например, «счёт вводится целиком»)
+ */
+export const collectionNumberValidate =
+  (extra?: CollectionNumberExtra) =>
+  (value: unknown, options: CollectionNumberOptions): true | string => {
+    const { req, previousValue, required, min, max } = options
+    // 1. «поле обязательное» — штатная проверка Payload отдаёт это ТЕКСТОМ
+    //    «Это обязательное поле.». Кастомная проверка её вытесняет, поэтому
+    //    повторяем здесь — иначе required перестаёт проверяться вовсе.
+    if (!value && !isNumberValue(value)) return required ? req.t('validation:required') : true
+    // 2. «это вообще число» — тот же отказ, что у штатной проверки Payload.
+    if (!isNumberValue(value)) return req.t('validation:enterNumber')
+    // 3. Границы `min`/`max` — штатные и тоже вытеснялись. Судится ТОЛЬКО
+    //    изменившееся значение: сохранённое судить нельзя (см. абзац выше).
+    if (value !== previousValue) {
+      const number = parseFloat(String(value))
+      if (typeof max === 'number' && number > max) {
+        return req.t('validation:greaterThanMax', { label: req.t('general:value'), max, value })
+      }
+      if (typeof min === 'number' && number < min) {
+        return req.t('validation:lessThanMin', { label: req.t('general:value'), min, value })
+      }
+    }
+    // 4. Дополнительное правило поля.
+    return extra ? extra(value, options) : true
+  }

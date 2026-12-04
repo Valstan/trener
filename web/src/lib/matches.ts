@@ -149,6 +149,26 @@ export const parseScorerGoals = (value: unknown): number | null =>
     ? value
     : null
 
+/**
+ * Правило «счёт вводится целиком»: оба поля заполнены или оба пустые.
+ *
+ * Половина счёта — всегда ошибка ввода: «2:–» не значит ничего, а «сыгран»
+ * вычисляется из данных (оба поля заполнены = сыгранный, оба пусты =
+ * предстоит, см. `isPlayed`).
+ *
+ * Правило живёт здесь, а не в конфиге коллекции: счёт пишется ТРЕМЯ путями
+ * (маршрут /coach/match, маршрут /coach/match/result, путь записи коллекции —
+ * админка Payload и REST-PATCH), и правило у них одно.
+ *
+ * @returns true либо текст отказа — сигнатура как у `validate` в конфиге поля.
+ */
+export const validateScorePair = (value: unknown, otherValue: unknown): true | string => {
+  if ((value == null) !== (otherValue == null)) {
+    return 'Счёт вводится целиком: заполните оба поля или оставьте оба пустыми (будущий матч).'
+  }
+  return true
+}
+
 /** Строка «автор гола» в том виде, как её присылает клиент. */
 type ScorerInput = { playerId?: unknown; goals?: unknown }
 

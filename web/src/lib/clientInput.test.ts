@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   collectionDateValidate,
+  collectionNumberValidate,
   isRealClientDate,
   isRealClientDateChange,
   parseDateParam,
@@ -306,6 +307,75 @@ describe('канон проверки даты на пути записи кол
     // Канон отверг несуществующую дату — до правила поля дело не дошло.
     expect(validate('2026-02-30', { req, required: true, previousValue: '2026-01-01', siblingData: { paidFrom: '2027-01-01' } })).toBe(
       NOT_REAL,
+    )
+  })
+})
+
+describe('канон проверки числа на пути записи коллекции (collectionNumberValidate)', () => {
+  // Переводчик Payload в тесте: возвращает сам ключ — так видно, КАКОЙ отказ.
+  const req = { t: (key: string) => key }
+  // Границы приходят из конфигурации поля (Payload передаёт её в опциях).
+  const bounds = { min: 0, max: 999 }
+
+  it('обязательное поле без значения отвергается (обязательность НЕ теряется)', () => {
+    const validate = collectionNumberValidate()
+    expect(validate(undefined, { req, required: true, ...bounds })).toBe('validation:required')
+    expect(validate(null, { req, required: true, ...bounds })).toBe('validation:required')
+    expect(validate('', { req, required: true, ...bounds })).toBe('validation:required')
+  })
+
+  it('необязательное поле без значения — обычное «не задано»', () => {
+    const validate = collectionNumberValidate()
+    expect(validate(undefined, { req, ...bounds })).toBe(true)
+    expect(validate(null, { req, ...bounds })).toBe(true)
+    expect(validate('', { req, ...bounds })).toBe(true)
+  })
+
+  it('значение вне границ отвергается тем же отказом, что у штатной проверки', () => {
+    const validate = collectionNumberValidate()
+    expect(validate(1000, { req, ...bounds, previousValue: 3 })).toBe('validation:greaterThanMax')
+    expect(validate(-1, { req, ...bounds, previousValue: 3 })).toBe('validation:lessThanMin')
+  })
+
+  it('значение в границах проходит — поведение прежнее', () => {
+    const validate = collectionNumberValidate()
+    expect(validate(0, { req, ...bounds, previousValue: 3 })).toBe(true)
+    expect(validate(999, { req, ...bounds, previousValue: 3 })).toBe(true)
+    expect(validate(3, { req, ...bounds, previousValue: 3 })).toBe(true)
+  })
+
+  it('мусор вместо числа отвергается тем же отказом, что у штатной проверки', () => {
+    const validate = collectionNumberValidate()
+    expect(validate('мусор', { req, ...bounds, previousValue: 3 })).toBe('validation:enterNumber')
+  })
+
+  it('НЕИЗМЕНИВШЕЕСЯ значение не судится — запись остаётся правоспособной', () => {
+    // Payload проверяет и СОХРАНЁННОЕ значение поля, а судить его нельзя:
+    // иначе запись, где значение уже вышло за границу (такое значение могло
+    // попасть в базу до починки), стала бы непробиваемой для ЛЮБОЙ правки.
+    const validate = collectionNumberValidate()
+    expect(validate(1000, { req, ...bounds, previousValue: 1000 })).toBe(true)
+  })
+
+  it('границы берутся из поля — канон не знает своих', () => {
+    const validate = collectionNumberValidate()
+    expect(validate(11, { req, min: 1, max: 10, previousValue: 5 })).toBe('validation:greaterThanMax')
+    // Без границ в поле — ограничения нет, и канон ничего не выдумывает.
+    expect(validate(11, { req, previousValue: 5 })).toBe(true)
+  })
+
+  it('дополнительное правило поля выполняется ПОСЛЕ канона', () => {
+    const validate = collectionNumberValidate((value, { siblingData }) => {
+      const other = siblingData?.scoreOpponent
+      return (value == null) !== (other == null) ? 'счёт неполный' : true
+    })
+    expect(validate(2, { req, ...bounds, previousValue: 1, siblingData: { scoreOpponent: 3 } })).toBe(true)
+    expect(validate(2, { req, ...bounds, previousValue: 1, siblingData: { scoreOpponent: null } })).toBe(
+      'счёт неполный',
+    )
+    // Канон отверг значение вне границ — до правила поля дело не дошло.
+    expect(validate(1000, { req, ...bounds, previousValue: 1, siblingData: { scoreOpponent: null } })).toBe(
+      'validation:greaterThanMax',
     )
   })
 })
