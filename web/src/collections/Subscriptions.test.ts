@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { readSubscriptions } from './Subscriptions'
+import { readSubscriptions, Subscriptions } from './Subscriptions'
 
 const callRead = async (user: Record<string, unknown> | null, docs: { id: number }[] = []) => {
   const find = vi.fn().mockResolvedValue({ docs })
@@ -71,5 +71,69 @@ describe('readSubscriptions', () => {
       req: { user: { id: 4, roles: ['admin'], branch: 3 }, payload: { find } },
     } as never)
     expect(result).toBe(false)
+  })
+})
+
+// ─── Календарная реальность на пути записи коллекции ──────────────────────────
+//
+// Реальный дефект: правило «календарная дата существует» (lib/clientInput.ts) на
+// пути записи оплаты применялось к ОДНОЙ дате из двух. «Оплачено по» проверялось
+// по канону, а «оплачено с» — только порядком дат (paidRangeValid → Date.parse):
+// «2026-02-30» (30 февраля) проходило и ТИХО превращалось в 2 марта в журнале
+// оплат. Плюс на пути «значение уже в базе» (правка записи в админке Payload,
+// REST-PATCH) правила не было вовсе ни у одной из дат.
+type ValidateFn = (
+  value: unknown,
+  options: { siblingData?: { paidFrom?: string | null }; previousValue?: unknown },
+) => string | true | Promise<string | true>
+
+const validatorOf = (name: string): ValidateFn => {
+  const field = Subscriptions.fields.find((f) => 'name' in f && f.name === name) as
+    | { validate?: ValidateFn }
+    | undefined
+  if (!field?.validate) throw new Error(`у поля ${name} нет validate`)
+  return field.validate
+}
+
+describe('запись оплаты: календарная реальность обеих дат', () => {
+  it('«оплачено с» — несуществующая дата отвергается', () => {
+    const validate = validatorOf('paidFrom')
+    expect(validate('2026-02-30', { previousValue: '2026-01-01' })).toBe(
+      '«Оплачено с» — несуществующая дата',
+    )
+    expect(validate('2026-02-29', { previousValue: '2026-01-01' })).toBe(
+      '«Оплачено с» — несуществующая дата',
+    )
+  })
+
+  it('«оплачено по» — несуществующая дата отвергается', () => {
+    const validate = validatorOf('paidUntil')
+    expect(
+      validate('2026-02-30', { siblingData: { paidFrom: '2026-01-01' }, previousValue: '2026-01-15' }),
+    ).toBe('«Оплачено по» — несуществующая дата')
+  })
+
+  it('настоящие даты проходят, порядок дат по-прежнему проверяется', () => {
+    const validate = validatorOf('paidUntil')
+    expect(
+      validate('2026-12-31', { siblingData: { paidFrom: '2026-01-01' }, previousValue: undefined }),
+    ).toBe(true)
+    // Порядок — отдельное правило («оплачено с» не позже «оплачено по»).
+    expect(
+      validate('2026-08-01', { siblingData: { paidFrom: '2026-09-01' }, previousValue: undefined }),
+    ).toBe('«Оплачено с» не может быть позже «оплачено по»')
+  })
+
+  it('НЕИЗМЕНИВШЕЕСЯ значение не судится — запись остаётся правоспособной', () => {
+    // Payload проверяет и СОХРАНЁННОЕ значение. Если бы гейт судил и его, запись
+    // с нестандартной датой стала бы непробиваемой для ЛЮБОЙ правки (ровно тот
+    // случай, о котором сказано в hooks/guardSessionRange.ts).
+    expect(validatorOf('paidFrom')('2026-02-30', { previousValue: '2026-02-30' })).toBe(true)
+    expect(
+      validatorOf('paidUntil')('2026-02-30', {
+        siblingData: { paidFrom: null },
+        previousValue: '2026-02-30',
+      }),
+    ).toBe(true)
   })
 })

@@ -126,8 +126,39 @@ const DATE_CANON_CONSUMERS = [
   'app/(frontend)/coach/match/route.ts',
   'app/(frontend)/coach/payment/route.ts',
   'app/(frontend)/onboarding/child/submit/route.ts',
+  'collections/Subscriptions.ts',
   'lib/sessionInput.ts',
 ]
+
+/**
+ * Поля дат, которые ОБЯЗАНЫ проверяться каноном на ПУТИ ЗАПИСИ КОЛЛЕКЦИИ.
+ *
+ * Гейт на дыру «канон прочитан для одной даты, а не для второй». В коллекции
+ * `subscriptions` две даты — «оплачено с» и «оплачено по», — а канон читался
+ * только для второй: «2026-02-30» (30 февраля) проходило и ТИХО превращалось
+ * в 2 марта в журнале оплат.
+ */
+const COLLECTION_DATE_FIELDS: { file: string; fields: string[] }[] = [
+  { file: 'collections/Subscriptions.ts', fields: ['paidFrom', 'paidUntil'] },
+]
+
+/**
+ * Даты, которые маршрут оплаты ОБЯЗАН проверять каноном (входной путь).
+ *
+ * Та же дыра, но на маршруте: «оплачено по» проверялось по канону, а «оплачено с»
+ * — только порядком дат (paidRangeValid → Date.parse).
+ */
+const PAYMENT_ROUTE_DATES = ['paidUntil', 'paidFrom']
+
+/** Блок одного поля коллекции: от `name: '…'` до следующего поля. */
+const fieldBlock = (code: string, field: string): string => {
+  const marker = `name: '${field}'`
+  const start = code.indexOf(marker)
+  if (start < 0) return ''
+  const rest = code.slice(start + marker.length)
+  const next = rest.search(/name: '/)
+  return next < 0 ? rest : rest.slice(0, next)
+}
 
 describe('правило разбора клиентского ввода — в одном месте (ADR-0011)', () => {
   it('инлайновой копии правила нет: идентификатор не приводится к числу на месте', () => {
@@ -177,6 +208,10 @@ describe('правило разбора клиентского ввода — в
     const code = readFileSync(join(SRC, 'lib', 'clientInput.ts'), 'utf8')
     expect(code).toMatch(/export const parseDateParam/)
     expect(code).toMatch(/export const isRealClientDate/)
+    // Путь записи коллекции (админка/REST) — тот же канон, но только для
+    // ИЗМЕНИВШЕГОСЯ значения: сохранённое значение проверять нельзя, иначе
+    // запись станет непробиваемой для любой правки.
+    expect(code).toMatch(/export const isRealClientDateChange/)
     // Признак канона: правило «дата существует» — сверка с обратным переходом
     // (getUTCDate/getUTCMonth/getUTCFullYear), а не только «Date.parse не NaN».
     expect(code).toMatch(/getUTCFullYear/)
@@ -214,6 +249,31 @@ describe('правило разбора клиентского ввода — в
       .filter(({ code }) => /parseDateParam|isRealClientDate/.test(code))
       .map(({ rel }) => rel)
     for (const expected of DATE_CANON_CONSUMERS) expect(consumers).toContain(expected)
+  })
+
+  it.each(COLLECTION_DATE_FIELDS)(
+    '$file: календарную реальность проверяют ВСЕ даты коллекции ($fields)',
+    ({ file, fields }) => {
+      // Дыра, которую гейт «файл читает канон» не видел: канон в файле был,
+      // но — для одной даты из двух. Смотрим блок КАЖДОГО поля отдельно.
+      const code = stripComments(readFileSync(`${SRC}/${file}`, 'utf8'))
+      for (const field of fields) {
+        const block = fieldBlock(code, field)
+        expect(block, `${file}: поле ${field} не найдено`).not.toBe('')
+        expect(
+          block,
+          `${file}: поле ${field} не проверяет календарную реальность по канону (lib/clientInput)`,
+        ).toMatch(/isRealClientDate/)
+      }
+    },
+  )
+
+  it.each(PAYMENT_ROUTE_DATES)('маршрут /coach/payment проверяет каноном дату $date', (date) => {
+    const code = stripComments(readFileSync(`${SRC}/app/(frontend)/coach/payment/route.ts`, 'utf8'))
+    expect(
+      code,
+      `маршрут /coach/payment: дата ${date} не проверяется по канону (lib/clientInput)`,
+    ).toMatch(new RegExp(`isRealClientDate\\(\\s*${date}\\s*\\)`))
   })
 
   it('канон читают потребители, и их достаточно много', () => {

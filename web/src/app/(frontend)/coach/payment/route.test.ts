@@ -69,3 +69,54 @@ describe('coach/payment — «оплачено по»', () => {
     expect(created.data).toMatchObject({ paidUntil: '2024-02-29' })
   })
 })
+
+// Регресс на реальный дефект (промт КАРМАНА #1156): канон «календарная дата
+// существует» применялся к ОДНОЙ дате из двух. «Оплачено по» проверялось по
+// канону, а «оплачено с» — только порядком дат (paidRangeValid → Date.parse):
+// «2026-02-30» (30 февраля) проходило и ТИХО превращалось в 2 марта в журнале
+// оплат: бухгалтер вводил «оплачено с 30.02.2026», а в базе и на экране было
+// «02.03.2026».
+describe('coach/payment — «оплачено с»', () => {
+  it('несуществующая календарная дата — 400 «плохой ввод», до базы не доходим', async () => {
+    const res = await POST(post({ playerId: 3, paidFrom: '2026-02-30', paidUntil: '2026-12-31' }))
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ ok: false })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('29 февраля не-високосного года — тоже 400', async () => {
+    const res = await POST(post({ playerId: 3, paidFrom: '2026-02-29', paidUntil: '2026-12-31' }))
+
+    expect(res.status).toBe(400)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('мусор в «оплачено с» — 400 «плохой ввод», а не «оплачено с позже оплачено по»', async () => {
+    // Раньше неразбираемая дата доходила до проверки порядка и выглядела как
+    // «оплачено с позже оплачено по» — то есть отказ по делу, а не по вводу.
+    const res = await POST(post({ playerId: 3, paidFrom: 'не дата', paidUntil: '2026-12-31' }))
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ ok: false })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('настоящие даты — запись создаётся с ними как есть', async () => {
+    const res = await POST(post({ playerId: 3, paidFrom: '2026-01-01', paidUntil: '2026-12-31' }))
+
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+    const created = create.mock.calls[0][0] as { collection: string; data: Record<string, unknown> }
+    expect(created.collection).toBe('subscriptions')
+    expect(created.data).toMatchObject({ player: 3, paidFrom: '2026-01-01', paidUntil: '2026-12-31' })
+  })
+
+  it('порядок дат по-прежнему проверяется отдельным сообщением', async () => {
+    const res = await POST(post({ playerId: 3, paidFrom: '2026-09-01', paidUntil: '2026-08-01' }))
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: '«Оплачено с» позже «оплачено по»' })
+    expect(create).not.toHaveBeenCalled()
+  })
+})

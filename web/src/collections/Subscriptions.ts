@@ -1,4 +1,5 @@
 import type { Access, CollectionConfig, Where } from 'payload'
+import { isRealClientDateChange } from '@/lib/clientInput'
 import { MAX_PAYMENT_NOTE } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
@@ -146,6 +147,12 @@ export const Subscriptions: CollectionConfig = {
       name: 'paidFrom',
       type: 'date',
       label: 'Оплачено с',
+      // Календарная реальность — по канону (lib/clientInput.ts). Проверки не было
+      // вовсе: маршрут /coach/payment проверял каноном только «оплачено по», а
+      // «оплачено с» разбиралось через Date.parse — и «2026-02-30» (30 февраля)
+      // проходило и ТИХО превращалось в 2 марта в журнале оплат.
+      validate: (value: unknown, { previousValue }: { previousValue?: unknown }) =>
+        isRealClientDateChange(value, previousValue) || '«Оплачено с» — несуществующая дата',
     },
     {
       name: 'paidUntil',
@@ -153,8 +160,19 @@ export const Subscriptions: CollectionConfig = {
       label: 'Оплачено по',
       required: true,
       index: true,
-      validate: (value: unknown, { siblingData }: { siblingData: { paidFrom?: string | null } }) => {
+      validate: (
+        value: unknown,
+        {
+          siblingData,
+          previousValue,
+        }: { siblingData: { paidFrom?: string | null }; previousValue?: unknown },
+      ) => {
         if (typeof value !== 'string' && !(value instanceof Date)) return true // required проверит сам
+        // Календарная реальность — по канону (lib/clientInput.ts). На пути «значение
+        // уже в базе» (правка записи в админке Payload, REST-PATCH) правило было
+        // только «порядок двух дат», а несуществующая дата проходила и тоже тихо
+        // становилась 2 марта.
+        if (!isRealClientDateChange(value, previousValue)) return '«Оплачено по» — несуществующая дата'
         const until = value instanceof Date ? value.toISOString() : value
         return paidRangeValid(siblingData?.paidFrom ?? null, until) || '«Оплачено с» не может быть позже «оплачено по»'
       },

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { isRealClientDate, parseDateParam, parseIdNumber, parseIdParam, parseMonthParam } from './clientInput'
+import {
+  isRealClientDate,
+  isRealClientDateChange,
+  parseDateParam,
+  parseIdNumber,
+  parseIdParam,
+  parseMonthParam,
+} from './clientInput'
 
 // Юнит-тест канона «разбор клиентского ввода» (web/src/lib/clientInput.ts).
 //
@@ -189,5 +196,41 @@ describe('канон календарной реальности клиентс�
     expect(isRealClientDate(null)).toBe(false)
     expect(isRealClientDate(undefined)).toBe(false)
     expect(isRealClientDate(new Date())).toBe(false)
+  })
+})
+
+// Путь записи коллекции (админка Payload, REST-PATCH). Тот же канон, но судится
+// ТОЛЬКО изменившееся значение: Payload проверяет и СОХРАНЁННОЕ, и проверка
+// сохранённого сделала бы запись непробиваемой для любой правки.
+describe('канон календарной реальности на пути записи коллекции (isRealClientDateChange)', () => {
+  it('изменившаяся несуществующая дата отвергается', () => {
+    // Реальный дефект: «оплачено с 30.02.2026» проходило и тихо превращалось
+    // в 2 марта в журнале оплат.
+    expect(isRealClientDateChange('2026-02-30', '2026-01-01')).toBe(false)
+    expect(isRealClientDateChange('2026-02-30T18:00', '2026-01-01')).toBe(false)
+    expect(isRealClientDateChange('2026-02-29', '2026-01-01')).toBe(false)
+  })
+
+  it('изменившаяся существующая дата принимается', () => {
+    expect(isRealClientDateChange('2026-02-28', '2026-01-01')).toBe(true)
+    expect(isRealClientDateChange('2024-02-29', '2026-01-01')).toBe(true)
+    expect(isRealClientDateChange('2026-12-31T00:00:00.000Z', '2026-01-01')).toBe(true)
+  })
+
+  it('НЕИЗМЕНИВШЕЕСЯ значение не судится — запись остаётся правоспособной', () => {
+    // Главная оговорка: Payload проверяет и сохранённое значение. Если бы мы
+    // судили и его, запись с нестандартной датой стала бы непробиваемой для
+    // ЛЮБОЙ правки (ровно тот случай, о котором сказано в hooks/guardSessionRange.ts).
+    expect(isRealClientDateChange('2026-02-30', '2026-02-30')).toBe(true)
+    expect(isRealClientDateChange(undefined, undefined)).toBe(true)
+    expect(isRealClientDateChange(null, null)).toBe(true)
+    expect(isRealClientDateChange(null, undefined)).toBe(true)
+  })
+
+  it('дата-объект — осознанный момент от серверного кода, судить его нельзя', () => {
+    // new Date('2026-02-30') — это уже 2 марта: календарный день потерян, и
+    // серверный код (сиды) присылает осознанный момент.
+    expect(isRealClientDateChange(new Date('2026-02-30'), '2026-01-01')).toBe(true)
+    expect(isRealClientDateChange(new Date('мусор'), '2026-01-01')).toBe(false)
   })
 })
