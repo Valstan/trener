@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 
-import { rsvpKey, selectReminderParents, sessionNeedsReminder, summarizeRsvp } from './rsvp'
+import { rsvpKey, selectReminderParents, sessionNeedsReminder, submitRsvp, summarizeRsvp } from './rsvp'
 
 describe('selectReminderParents', () => {
   it('напоминаем родителям детей без RSVP; ответившие и сироты — мимо', () => {
@@ -69,5 +69,50 @@ describe('sessionNeedsReminder', () => {
 
   it('битая дата → нет (не роняем прогон)', () => {
     expect(sessionNeedsReminder({ startDate: 'не дата' }, now)).toBe(false)
+  })
+})
+
+describe('submitRsvp — ответ сервера не теряется', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  const stubFetch = (impl: (url: string, init?: RequestInit) => Promise<Response> | Response) => {
+    const fetchMock = vi.fn(impl)
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('2xx → ответ принят (true)', async () => {
+    stubFetch(() => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    await expect(submitRsvp(7, 42, 'going')).resolves.toBe(true)
+  })
+
+  it.each([
+    [400, 'неверный ввод / тренировка не из группы ребёнка'],
+    [401, 'нет сессии или согласия'],
+    [403, 'ребёнок не этого родителя'],
+    [404, 'тренировки нет'],
+    [500, 'гонка двух тапов (violation) — маршрут ждёт ретрая'],
+  ])('отказ %i (%s) → ответ НЕ принят (false)', async (status) => {
+    stubFetch(() => new Response(JSON.stringify({ ok: false }), { status }))
+    await expect(submitRsvp(7, 42, 'going')).resolves.toBe(false)
+  })
+
+  it('сеть отвалилась → ответ НЕ принят (false), исключение наружу не выходит', async () => {
+    stubFetch(() => {
+      throw new Error('network down')
+    })
+    await expect(submitRsvp(7, 42, 'not_going')).resolves.toBe(false)
+  })
+
+  it('запрос уходит на /parent/rsvp с (session × player) и ответом', async () => {
+    const fetchMock = stubFetch(() => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    await submitRsvp(7, 42, 'going')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/parent/rsvp')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ sessionId: 7, playerId: 42, response: 'going' })
   })
 })

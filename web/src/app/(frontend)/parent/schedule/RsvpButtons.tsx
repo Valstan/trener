@@ -2,10 +2,16 @@
 
 import React, { useState } from 'react'
 
+import { RsvpResponse, submitRsvp } from '@/lib/rsvp'
+
 // Кнопки «Придём / Не придём» по каждому ребёнку на карточке тренировки.
 // Тот же POST /parent/rsvp, что в карточке уведомления (ParentInbox) — upsert по
 // (session × player), повторный тап меняет ответ. Оптимистичное локальное состояние;
 // при ошибке откатываем и просим повторить.
+//
+// Отправка — по канону (lib/rsvp.ts, submitRsvp): правило «отправить ответ и
+// посмотреть ответ сервера» одно на оба экрана. Раньше вызов fetch жил здесь
+// отдельно от карточки уведомления, и копии разошлись (см. описание канона).
 type ChildRow = { id: number; name: string; rsvp: 'going' | 'not_going' | null }
 
 export const RsvpButtons = ({
@@ -18,18 +24,14 @@ export const RsvpButtons = ({
   const [rows, setRows] = useState(childRows)
   const [error, setError] = useState(false)
 
-  const setRsvp = async (playerId: number, response: 'going' | 'not_going') => {
+  const setRsvp = async (playerId: number, response: RsvpResponse) => {
     const prev = rows
     setRows((rs) => rs.map((r) => (r.id === playerId ? { ...r, rsvp: response } : r)))
     setError(false)
-    try {
-      const res = await fetch('/parent/rsvp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, playerId, response }),
-      })
-      if (!res.ok) throw new Error()
-    } catch {
+    // Ответ сервера смотрим: отказ (400/403/404/500 или сеть) — откатываем
+    // оптимистичное состояние и просим повторить. Иначе родитель видел бы
+    // «Придём» там, где записи нет.
+    if (!(await submitRsvp(sessionId, playerId, response))) {
       setRows(prev)
       setError(true)
     }
