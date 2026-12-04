@@ -8,6 +8,7 @@ import React from 'react'
 import { isParent, isPending } from '@/access/roles'
 import { activeDocument, branchCanAcceptConsents, renderLegalBody } from '@/lib/legal'
 import { branchPrivacyHref, operatorFromBranch, PROCESSOR_NAME } from '@/lib/operator'
+import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 
 import { ConsentForm } from './ConsentForm'
@@ -44,7 +45,10 @@ const ConsentPage = async () => {
 
   const players = await payload.find({
     collection: 'players',
-    where: { parent: { equals: user.id } },
+    // Правило «чьи это дети» — канон (lib/ownChildren.ts). Режим чтения прежний:
+    // от имени пользователя (overrideAccess: false) — гейт согласия 152-ФЗ должен
+    // увидеть родителя.
+    where: ownChildrenWhere(user.id),
     limit: 100,
     depth: 0,
     pagination: false,

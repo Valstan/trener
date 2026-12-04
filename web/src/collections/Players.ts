@@ -1,7 +1,8 @@
-import type { Access, CollectionConfig, Where } from 'payload'
+import type { Access, CollectionConfig } from 'payload'
 import { collectionDateValidate } from '@/lib/clientInput'
 import { MAX_PLAYER_NAME } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
+import { childAccountWhere, ownChildrenWhere } from '@/lib/ownChildren'
 
 import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
 import { cleanupPlayerRelations } from '../hooks/cleanupPlayerRelations'
@@ -39,10 +40,11 @@ const readPlayers: Access = async ({ req }) => {
     return branchChildrenWhere(branches, ids)
   }
   if (isParent(user)) {
-    const where: Where = { parent: { equals: user.id } }
-    return where
+    // Дети РОДИТЕЛЯ — правило «чьи это дети» (канон lib/ownChildren.ts). Раньше
+    // условие было написано здесь своей копией.
+    return ownChildrenWhere(user.id)
   }
-  if (isChild(user)) return { account: { equals: user.id } }
+  if (isChild(user)) return childAccountWhere(user.id)
   return false
 }
 

@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
+import { ownChildren } from '@/lib/ownChildren'
 import { dedupFill, findDuplicateChild, type ExistingChild } from '@/lib/playerDedup'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
@@ -64,8 +65,9 @@ export const POST = async (req: Request): Promise<Response> => {
 
   try {
     // Сверка только по детям ЭТОГО родителя (#015/152-ФЗ: чужие не читаются).
-    const siblings = await payload.find({ collection: 'players', where: { parent: { equals: user.id } }, limit: 100, depth: 0, overrideAccess: true })
-    const existing = siblings.docs.map(toExistingChild)
+    // Правило «чьи это дети» — канон (lib/ownChildren.ts).
+    const siblings = await ownChildren(payload, user.id, { limit: 100 })
+    const existing = siblings.map(toExistingChild)
     const duplicate = findDuplicateChild(existing, incoming)
 
     if (duplicate) {

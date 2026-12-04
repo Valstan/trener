@@ -6,6 +6,7 @@
 import { getPayload } from 'payload'
 
 import config from '../payload.config'
+import { ownChildren } from '../lib/ownChildren'
 
 const email = process.env.SUBJECT_EMAIL?.trim().toLowerCase()
 if (!email) throw new Error('SUBJECT_EMAIL обязателен')
@@ -22,15 +23,9 @@ const users = await payload.find({
 const user = users.docs[0]
 if (!user) throw new Error(`Пользователь ${email} не найден`)
 
-const players = await payload.find({
-  collection: 'players',
-  where: { parent: { equals: user.id } },
-  limit: 1000,
-  depth: 0,
-  pagination: false,
-  overrideAccess: true,
-})
-const playerIds = players.docs.map((item) => item.id)
+// Дети субъекта — правило «чьи это дети» (канон lib/ownChildren.ts).
+const players = await ownChildren(payload, user.id, { limit: 1000 })
+const playerIds = players.map((item) => item.id)
 
 const find = (collection: string, where: Record<string, unknown>) =>
   payload.find({
@@ -114,7 +109,7 @@ process.stdout.write(
     {
       exportedAt: new Date().toISOString(),
       user,
-      players: players.docs,
+      players: players,
       consents: consents.docs,
       notifications: notifications.docs,
       rsvps: rsvps.docs,

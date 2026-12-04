@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server'
 import { isParent } from '@/access/roles'
 import { activeDocument, branchCanAcceptConsents } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
+import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { clientMeta } from '@/lib/requestMeta'
 
@@ -62,7 +63,10 @@ export const POST = async (req: Request): Promise<Response> => {
 
     const players = await payload.find({
       collection: 'players',
-      where: { parent: { equals: user.id } },
+      // Правило «чьи это дети» — канон (lib/ownChildren.ts). Режим чтения прежний:
+      // от имени пользователя (overrideAccess: false) — гейт согласия 152-ФЗ
+      // (denyParentWithoutConsent) должен увидеть родителя.
+      where: ownChildrenWhere(user.id),
       limit: 100,
       depth: 0,
       pagination: false,

@@ -6,6 +6,7 @@ import React from 'react'
 
 import { isParent, isPending } from '@/access/roles'
 import { formatDateTime } from '@/lib/notifications/describe'
+import { ownChildren } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { rsvpKey } from '@/lib/rsvp'
 import { requireConsentPage } from '@/lib/consentGate'
@@ -37,17 +38,11 @@ const ParentSchedulePage = async () => {
   await requireConsentPage(payload, user)
 
   // Дети этого родителя (для RSVP-кнопок и фильтра «эта тренировка — про моего ребёнка»).
-  const players = await payload.find({
-    collection: 'players',
-    where: { parent: { equals: user.id } },
-    depth: 0,
-    limit: 100,
-    pagination: false,
-    overrideAccess: true,
-  })
-  const myPlayers = players.docs.filter((p) => relId(p.group) != null)
+  // Правило «чьи это дети» — канон (lib/ownChildren.ts).
+  const myPlayers = await ownChildren(payload, user.id, { limit: 100 })
+  const playersWithGroup = myPlayers.filter((p) => relId(p.group) != null)
   const playersByGroup = new Map<number, { id: number; name: string }[]>()
-  for (const p of myPlayers) {
+  for (const p of playersWithGroup) {
     const g = relId(p.group)
     if (g == null) continue
     const list = playersByGroup.get(g) ?? []

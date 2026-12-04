@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import { ownChildren } from './ownChildren'
 import { playerBranchId } from './playerBranch'
 
 // Филиал, по которому идёт платёжный диалог ребёнка: филиал ЕГО ГРУППЫ, а если
@@ -19,20 +20,18 @@ import { playerBranchId } from './playerBranch'
 
 // Филиалы, по которым родителю положен платёжный диалог: по всем его детям.
 // Читаемость — depth: 1, чтобы был виден филиал группы (players.group.branch).
+// Правило «чьи это дети» — канон (lib/ownChildren.ts). Раньше условие было написано
+// здесь своей копией, и без `pagination: false` каждый вызов платил лишний
+// COUNT-запрос по таблице детей (страница платёжного диалога и каждое сообщение в
+// нём — на каждом заходе).
 export const parentBranchIds = async (
   payload: Payload,
   parentId: number,
 ): Promise<number[]> => {
-  const children = await payload.find({
-    collection: 'players',
-    where: { parent: { equals: parentId } },
-    depth: 1,
-    limit: 100,
-    overrideAccess: true,
-  })
+  const children = await ownChildren(payload, parentId, { depth: 1, limit: 100 })
   return [
     ...new Set(
-      children.docs
+      children
         .map((child) => playerBranchId(child))
         .filter((id): id is number => id != null),
     ),
