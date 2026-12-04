@@ -4,10 +4,11 @@ import { notFound, redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 import React from 'react'
 
-import { adminBranchId, branchGroupIds, coachGroupIds, hasRole, isOwner } from '@/access/roles'
+import { hasRole, isFullOwner } from '@/access/roles'
 import type { Group, User } from '@/payload-types'
 import { parseIdParam } from '@/lib/clientInput'
 import { readByIdOrNull } from '@/lib/dbRead'
+import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
 
 import { AppShell, staffTabs } from '../../../components/AppShell'
@@ -42,15 +43,21 @@ const CoachThreadPage = async ({ params }: { params: Promise<{ id: string }> }) 
   if (!question) notFound()
 
   const groupId = relId(question.group)
-  if (!isOwner(user)) {
-    // Тренер — свои группы; админ филиала — группы филиала (M5).
-    const branch = adminBranchId(user)
-    const groupIds =
-      branch != null
-        ? await branchGroupIds({ payload } as never, branch)
-        : await coachGroupIds({ payload } as never, user.id)
-    if (!groupIds.includes(groupId ?? -1)) notFound()
-  }
+  // Владение ниткой — по КАНОНУ (lib/groupScope.ts): та же лестница, что у маршрутов
+  // ответа и статуса на ЭТОЙ нитке.
+  //
+  // Раньше гейт был написан здесь своей строкой (`isOwner` + «админ филиала / тренер»)
+  // — вторая копия правила. И копия разошлась с каноном ровно в ДЕМО-владельце:
+  // `isOwner` для него true (roles:['owner'], demo:true — D-029/#166), а вопрос
+  // читается с overrideAccess, то есть гейт коллекции его не держит. Итог: демо-тур
+  // открывал живую нитку — текст вопроса, имя и телефон родителя. На ЗАПИСЬ (reply,
+  // status) тот же демо-владелец получал 403: чтение было строго шире записи.
+  //
+  // Теперь гейт один: `staffCanManageGroup` (живой владелец — любая группа; админ
+  // филиала и демо-владелец — своего филиала; тренер — свои группы).
+  const ownsThread =
+    groupId != null ? await staffCanManageGroup(payload, user, groupId) : isFullOwner(user)
+  if (!ownsThread) notFound()
 
   // Обогащающие чтения (подпись нитки: группа и родитель). «Записи нет» — тихий
   // null, сбой базы — причина в журнале (канон lib/dbRead.ts). Раньше тут стояло
