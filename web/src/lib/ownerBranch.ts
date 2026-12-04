@@ -1,7 +1,8 @@
 import type { Payload } from 'payload'
 
-import { isFullOwner } from '@/access/roles'
+import { branchGroupIds, isFullOwner } from '@/access/roles'
 import { readBranchCtx } from '@/lib/branchContext'
+import { relId } from '@/lib/relId'
 
 // Контекст филиала владельца для coach-экранов (M5 PR-D). Для не-owner — нейтрально
 // (всё null): их скоуп задаёт authz. Для owner: список филиалов (селектор) + выбранный
@@ -35,16 +36,10 @@ export const loadOwnerBranch = async (
 
   let ctxGroupIds: number[] | null = null
   if (ctx != null) {
-    ctxGroupIds = (
-      await payload.find({
-        collection: 'groups',
-        where: { branch: { equals: ctx } },
-        depth: 0,
-        limit: 1000,
-        pagination: false,
-        overrideAccess: true,
-      })
-    ).docs.map((g) => g.id)
+    // Группы филиала — по канону «группы филиала(ов)» (access/roles.ts): своя копия
+    // этого запроса стояла здесь, и правило надо было искать в двух местах.
+    const groupIds = await branchGroupIds({ payload }, ctx)
+    ctxGroupIds = groupIds.map((id) => relId(id)).filter((id): id is number => id != null)
   }
 
   return { branches, ctx, ctxGroupIds }

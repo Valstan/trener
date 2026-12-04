@@ -167,6 +167,32 @@ export const coachGroupIds = async (
   return res.docs.map((doc) => doc.id)
 }
 
+// КАНОН «группы филиала(ов)» (ADR-0011: одно правило — одно место).
+//
+// Правило: «в каких группах филиала (или филиалов) живут игроки» — это запрос групп по
+// полю `branch`. Служебное чтение (overrideAccess, G90), без сортировки: правило
+// отвечает на вопрос «кто в скоупе», а не «как показывать».
+//
+// Правило было написано в ТРЁХ местах своей копией этого запроса:
+//   • lib/ownerBranch.ts — контекст филиала владельца (cookie) для coach-экранов;
+//   • lib/chatRecipients.ts — адресаты филиальной темы чата;
+//   • hooks/fanOutAnnouncement.ts — охват объявления на несколько филиалов.
+// Копии совпадали с каноном по форме, но правило надо было искать в четырёх местах,
+// и новая копия легко могла унаследовать не тот лимит или не тот `overrideAccess`.
+// Теперь читают канон все трое; своя копия остаться не может — гейт
+// lib/branchGroups.gates.test.ts краснеет на её возврат.
+//
+// Две формы ответа — не две реализации правила:
+//   • branchGroupIds — ОДИН филиал (`branch: { equals: … }`); на этой форме написаны
+//     access-правила коллекций, поэтому она не трогается;
+//   • branchGroupIdsFor — СПИСОК филиалов (`branch: { in: […] }`): охват на несколько
+//     филиалов (объявление). Формы `equals` и `in` дают один и тот же набор строк —
+//     сверено на dev-БД (lib/groupChildren.ts, тот же приём).
+//
+// ⚠️ Отдельное дело — правило «кто персонал филиала» (лестница `staffScope` ниже).
+// Здесь — только группы; personnel считается по лестнице, а не по `users.branch`:
+// у тренера филиал = филиалы ЕГО ГРУПП, а `users.branch` канон для тренера не читает.
+
 // ID групп филиала — скоуп филиального админа (M5). Служебный find, overrideAccess (G90).
 export const branchGroupIds = async (
   req: PayloadLike,
@@ -175,6 +201,23 @@ export const branchGroupIds = async (
   const res = await req.payload.find({
     collection: 'groups',
     where: { branch: { equals: branchId } },
+    depth: 0,
+    limit: 1000,
+    pagination: false,
+    overrideAccess: true,
+  })
+  return res.docs.map((doc) => doc.id)
+}
+
+// ID групп НЕСКОЛЬКИХ филиалов — тот же канон, список филиалов (охват объявления).
+export const branchGroupIdsFor = async (
+  req: PayloadLike,
+  branchIds: readonly (string | number)[],
+): Promise<(string | number)[]> => {
+  if (!branchIds.length) return []
+  const res = await req.payload.find({
+    collection: 'groups',
+    where: { branch: { in: [...branchIds] } },
     depth: 0,
     limit: 1000,
     pagination: false,
