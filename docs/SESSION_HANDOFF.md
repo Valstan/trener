@@ -18,7 +18,8 @@
 try/catch ⇒ «нет такой группы» = 500 без строки в журнале. Обе границы перевода — в
 чистый канон `lib/playerGroupMove.ts`, гейт `lib/playerBranch.gates.test.ts` добавлен
 (принят красным путём). Тестов **1093**. PR
-[#289](https://github.com/Valstan/trener/pull/289) (смержен, ветка снесена).
+[#289](https://github.com/Valstan/trener/pull/289) (смержен, ветка снесена); на прод
+уехало автодеплоем проекта — смоук зелёный.
 **Updated:** 2026-12-04, PC79
 **Branch:** `main`
 
