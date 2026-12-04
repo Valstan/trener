@@ -2702,6 +2702,9 @@ PR [#301](https://github.com/Valstan/trener/pull/301) (ветка
 `mailbox/to-brain/2026-12-04-report-thread-1220-maintenance.md` и находка в пул
 (`2026-12-04-idea-custom-validate-replaces-payload-default` — «своя `validate` вытесняет
 штатную проверку поля Payload, и `required`/`min`/`max` теряются молча»).
+Хвост нити — PR [#303](https://github.com/Valstan/trener/pull/303): `docs/SESSION_HANDOFF.md`
+сжат под рабочий размер 16 КБ (мягкий гейт `memory-lint` ругался после +2 строк в PR #302) и
+записана потребность по двум чужим неслитым веткам, которые правят тот же handoff и устарели.
 
 ## Журнал прода — снято 14.09, строка отчёта закрыта
 

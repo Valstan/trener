@@ -13,7 +13,7 @@
 `collectionDateValidate`). Исправлен настоящий дефект: кастомная проверка поля вытесняла
 штатную проверку Payload, и «Оплачено по» перестало быть обязательным.
 PR [#301](https://github.com/Valstan/trener/pull/301) (код), [#302](https://github.com/Valstan/trener/pull/302)
-(письма Мозгу).
+(письма Мозгу), [#303](https://github.com/Valstan/trener/pull/303) (сжатие стикера под 16 КБ).
 **Updated:** 2026-12-04, PC79
 **Branch:** `main`
 
