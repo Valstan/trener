@@ -50,6 +50,15 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
     const paidFrom = typeof parsed.paidFrom === 'string' && parsed.paidFrom ? parsed.paidFrom : null
+    // «Оплачено с» — ТОЖЕ по канону. Раньше эту дату проверял только порядок
+    // (paidRangeValid → Date.parse), а календарной реальности не проверял никто:
+    // «2026-02-30» (30 февраля) проходило и ТИХО превращалось в 2 марта в журнале
+    // оплат — бухгалтер вводил «оплачено с 30.02.2026», а в базе и на экране было
+    // «02.03.2026». Одна и та же дата в одном и том же маршруте проверялась по
+    // разному: «оплачено по» — по канону, «оплачено с» — нет.
+    if (paidFrom != null && !isRealClientDate(paidFrom)) {
+      return NextResponse.json({ ok: false }, { status: 400 })
+    }
     if (!paidRangeValid(paidFrom, paidUntil)) {
       return NextResponse.json({ error: '«Оплачено с» позже «оплачено по»' }, { status: 400 })
     }
