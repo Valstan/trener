@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { isStaffRole } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
-import { parseMatchScore, parseScorersForGroup } from '@/lib/matches'
+import { MATCH_SCORE_BAD_INPUT, SCORER_GOALS_BAD_INPUT, parseMatchScore, parseScorersForGroup } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
@@ -41,8 +41,14 @@ export const POST = async (req: Request): Promise<Response> => {
     const scoreOur = parseMatchScore(parsed.scoreOur)
     const scoreOpponent = parseMatchScore(parsed.scoreOpponent)
     // Правило «счёт корректен» — общий канон (lib/matches.ts).
-    if (matchId == null || scoreOur == null || scoreOpponent == null) {
+    if (matchId == null) {
       return NextResponse.json({ ok: false }, { status: 400 })
+    }
+    // Счёт вне диапазона — 400 С ПРИЧИНОЙ (текст собран из границ канона).
+    // Раньше ответ был безликий, и форма показывала «Не удалось сохранить.»
+    // без указания, что именно не так.
+    if (scoreOur == null || scoreOpponent == null) {
+      return NextResponse.json({ ok: false, error: MATCH_SCORE_BAD_INPUT }, { status: 400 })
     }
 
     const match = await payload.findByID({
@@ -61,11 +67,18 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 403 })
     }
 
-    // Авторы голов: только дети группы матча (чужих тихо отбрасываем, как в /coach/match).
+    // Авторы голов: только дети группы матча. Ребёнок не из группы — гонка
+    // перевода: тихо (как в /coach/match). Мусорный ввод (id не число, голов не
+    // число/вне диапазона) — 400 с причиной: раньше строка исчезала молча, тренер
+    // видел «✓ Сохранено», а гола в матче не было.
     // Правило — общий канон (lib/matches.ts, parseScorersForGroup); раньше его
     // подготовка стояла здесь своей копией, побайтно совпадавшей с копией в
     // /coach/match.
-    const scorers = await parseScorersForGroup(payload, groupId, parsed.scorers, { limit: 1000 })
+    const scorersParsed = await parseScorersForGroup(payload, groupId, parsed.scorers, { limit: 1000 })
+    if (!scorersParsed.ok) {
+      return NextResponse.json({ ok: false, error: SCORER_GOALS_BAD_INPUT }, { status: 400 })
+    }
+    const scorers = scorersParsed.scorers
 
     await payload.update({
       collection: 'matches',

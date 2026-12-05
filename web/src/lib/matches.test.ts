@@ -2,6 +2,10 @@ import { describe, it, expect, vi } from 'vitest'
 import type { BasePayload, Payload } from 'payload'
 
 import {
+  MATCH_SCORE_BAD_INPUT,
+  MAX_MATCH_SCORE,
+  MIN_MATCH_SCORE,
+  SCORER_GOALS_BAD_INPUT,
   parseMatchScore,
   parseMatchScorers,
   parseScorerGoals,
@@ -172,6 +176,23 @@ describe('parseMatchScore', () => {
   })
 })
 
+// Тексты отказов собираются ИЗ границ канона: граница меняется в одном месте —
+// и текст едет за ней. Раньше маршрут отвечал на счёт вне диапазона безликим
+// `{ ok: false }`, и форма показывала «Не удалось сохранить» без причины.
+describe('тексты отказов — из границ канона', () => {
+  it('текст по счёту называет те же границы, что и разбор', () => {
+    expect(MIN_MATCH_SCORE).toBe(0)
+    expect(MAX_MATCH_SCORE).toBe(999)
+    expect(MATCH_SCORE_BAD_INPUT).toContain(String(MIN_MATCH_SCORE))
+    expect(MATCH_SCORE_BAD_INPUT).toContain(String(MAX_MATCH_SCORE))
+  })
+
+  it('текст по голам называет те же границы, что и разбор', () => {
+    expect(SCORER_GOALS_BAD_INPUT).toContain('1')
+    expect(SCORER_GOALS_BAD_INPUT).toContain('99')
+  })
+})
+
 describe('parseScorerGoals', () => {
   it('целое от 1 до 99 — корректное число голов', () => {
     expect(parseScorerGoals(1)).toBe(1)
@@ -194,54 +215,100 @@ describe('parseMatchScorers', () => {
   const group = new Set([7, 9])
 
   it('автор из группы с целым числом голов — принимается', () => {
-    expect(parseMatchScorers([{ playerId: 7, goals: 2 }], group)).toEqual([{ player: 7, goals: 2 }])
+    expect(parseMatchScorers([{ playerId: 7, goals: 2 }], group)).toEqual({
+      ok: true,
+      scorers: [{ player: 7, goals: 2 }],
+    })
   })
 
   it('автор из ЧУЖОЙ группы — тихо отбрасывается (не 400: гонка перевода не роняет матч)', () => {
-    expect(parseMatchScorers([{ playerId: 11, goals: 1 }], group)).toEqual([])
+    expect(parseMatchScorers([{ playerId: 11, goals: 1 }], group)).toEqual({ ok: true, scorers: [] })
   })
 
-  it('число голов вне 1..99 — отбрасывается', () => {
-    expect(parseMatchScorers([{ playerId: 7, goals: 0 }], group)).toEqual([])
-    expect(parseMatchScorers([{ playerId: 7, goals: 100 }], group)).toEqual([])
-    expect(parseMatchScorers([{ playerId: 7, goals: 1.5 }], group)).toEqual([])
+  it('число голов вне 1..99 — ОТКАЗ (мусорный ввод), а не тихая потеря строки', () => {
+    // Раньше строка просто исчезала: тренер видел «✓ Сохранено», а гола в матче
+    // не было. Теперь мусорный ввод — 400 «плохой ввод» с причиной.
+    expect(parseMatchScorers([{ playerId: 7, goals: 0 }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
+    expect(parseMatchScorers([{ playerId: 7, goals: 100 }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
+    expect(parseMatchScorers([{ playerId: 7, goals: 1.5 }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
   })
 
-  it('мусорное число голов отбрасывается (неявного приведения больше нет)', () => {
+  it('мусорное число голов — ОТКАЗ (неявного приведения больше нет)', () => {
     // Раньше `Number(row.goals)`: true → один гол, [3] → три, '3' → три.
-    expect(parseMatchScorers([{ playerId: 7, goals: true }], group)).toEqual([])
-    expect(parseMatchScorers([{ playerId: 7, goals: [3] }], group)).toEqual([])
-    expect(parseMatchScorers([{ playerId: 7, goals: '3' }], group)).toEqual([])
-    expect(parseMatchScorers([{ playerId: 7, goals: null }], group)).toEqual([])
+    expect(parseMatchScorers([{ playerId: 7, goals: true }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
+    expect(parseMatchScorers([{ playerId: 7, goals: [3] }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
+    expect(parseMatchScorers([{ playerId: 7, goals: '3' }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
+    expect(parseMatchScorers([{ playerId: 7, goals: null }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
   })
 
   it('мусорная строка (null) отбрасывается, а не роняет запрос', () => {
     // Раньше такая строка падала в `s.playerId` и уводила маршрут в 500, хотя
-    // правило прямо велит такие строки отбрасывать.
-    expect(parseMatchScorers([null], group)).toEqual([])
-    expect(parseMatchScorers([null, { playerId: 7, goals: 1 }], group)).toEqual([
-      { player: 7, goals: 1 },
-    ])
+    // правило прямо велит такие строки отбрасывать. Пустая строка — не данные
+    // (терять нечего), поэтому она отбрасывается тихо, как и раньше.
+    expect(parseMatchScorers([null], group)).toEqual({ ok: true, scorers: [] })
+    expect(parseMatchScorers([null, { playerId: 7, goals: 1 }], group)).toEqual({
+      ok: true,
+      scorers: [{ player: 7, goals: 1 }],
+    })
   })
 
-  it('id автора СТРОКОЙ — отбрасывается (тип значения в теле JSON — часть контракта)', () => {
+  it('id автора СТРОКОЙ — ОТКАЗ (тип значения в теле JSON — часть контракта)', () => {
     // Промт КАРМАНА #1294. Раньше стояла текстовая форма (parseIdParam) — «7»
     // строкой проходило как id ребёнка №7; теперь id из тела JSON — только число.
-    expect(parseMatchScorers([{ playerId: '7', goals: 1 }], group)).toEqual([])
-    expect(parseMatchScorers([{ playerId: 7, goals: 1 }], group)).toEqual([{ player: 7, goals: 1 }])
+    expect(parseMatchScorers([{ playerId: '7', goals: 1 }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
+    expect(parseMatchScorers([{ playerId: 7, goals: 1 }], group)).toEqual({
+      ok: true,
+      scorers: [{ player: 7, goals: 1 }],
+    })
   })
 
   it('не-массив и пустой список — пустой результат', () => {
-    expect(parseMatchScorers(null, group)).toEqual([])
-    expect(parseMatchScorers(undefined, group)).toEqual([])
-    expect(parseMatchScorers([], group)).toEqual([])
+    expect(parseMatchScorers(null, group)).toEqual({ ok: true, scorers: [] })
+    expect(parseMatchScorers(undefined, group)).toEqual({ ok: true, scorers: [] })
+    expect(parseMatchScorers([], group)).toEqual({ ok: true, scorers: [] })
   })
 
   it('порядок списка сохраняется', () => {
-    expect(parseMatchScorers([{ playerId: 9, goals: 1 }, { playerId: 7, goals: 3 }], group)).toEqual([
-      { player: 9, goals: 1 },
-      { player: 7, goals: 3 },
-    ])
+    expect(parseMatchScorers([{ playerId: 9, goals: 1 }, { playerId: 7, goals: 3 }], group)).toEqual({
+      ok: true,
+      scorers: [
+        { player: 9, goals: 1 },
+        { player: 7, goals: 3 },
+      ],
+    })
+  })
+
+  it('мусорная строка не мешает разбору остальных, но мусорный ввод — отказ', () => {
+    // Порядок проверок: сначала форма строки (не объект — тихо), затем значения
+    // (мусор → отказ), затем принадлежность группе (гонка — тихо).
+    expect(parseMatchScorers([{ playerId: 7, goals: 1 }, { playerId: 9, goals: 0 }], group)).toEqual({
+      ok: false,
+      reason: 'bad-input',
+    })
   })
 })
 
@@ -264,7 +331,7 @@ describe('parseScorersForGroup', () => {
     const scorers = await parseScorersForGroup(payload, 3, [{ playerId: 7, goals: 2 }], {
       limit: 1000,
     })
-    expect(scorers).toEqual([{ player: 7, goals: 2 }])
+    expect(scorers).toEqual({ ok: true, scorers: [{ player: 7, goals: 2 }] })
   })
 
   it('автор из ЧУЖОЙ группы — тихо отбрасывается (гонка перевода не роняет матч)', async () => {
@@ -272,7 +339,15 @@ describe('parseScorersForGroup', () => {
     const scorers = await parseScorersForGroup(payload, 3, [{ playerId: 11, goals: 1 }], {
       limit: 1000,
     })
-    expect(scorers).toEqual([])
+    expect(scorers).toEqual({ ok: true, scorers: [] })
+  })
+
+  it('мусорный ввод в строке автора — ОТКАЗ (400 «плохой ввод»), а не тихая потеря', async () => {
+    const payload = mkPayload([{ id: 7, name: 'Петя' }])
+    const scorers = await parseScorersForGroup(payload, 3, [{ playerId: 7, goals: 100 }], {
+      limit: 1000,
+    })
+    expect(scorers).toEqual({ ok: false, reason: 'bad-input' })
   })
 
   it('детей группы читает канон «дети групп» (group + limit вызывающего)', async () => {
@@ -291,9 +366,9 @@ describe('parseScorersForGroup', () => {
     // Как было в маршрутах: проверка «массив ли это» стояла ДО чтения детей группы.
     const find = vi.fn()
     const payload = { find } as unknown as Payload & { find: typeof find }
-    expect(await parseScorersForGroup(payload, 3, [])).toEqual([])
-    expect(await parseScorersForGroup(payload, 3, 'мусор')).toEqual([])
-    expect(await parseScorersForGroup(payload, 3, null)).toEqual([])
+    expect(await parseScorersForGroup(payload, 3, [])).toEqual({ ok: true, scorers: [] })
+    expect(await parseScorersForGroup(payload, 3, 'мусор')).toEqual({ ok: true, scorers: [] })
+    expect(await parseScorersForGroup(payload, 3, null)).toEqual({ ok: true, scorers: [] })
     expect(find).not.toHaveBeenCalled()
   })
 
@@ -302,6 +377,6 @@ describe('parseScorersForGroup', () => {
     const scorers = await parseScorersForGroup(payload, 3, [null, { playerId: 7, goals: 1 }], {
       limit: 1000,
     })
-    expect(scorers).toEqual([{ player: 7, goals: 1 }])
+    expect(scorers).toEqual({ ok: true, scorers: [{ player: 7, goals: 1 }] })
   })
 })

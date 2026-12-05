@@ -659,6 +659,30 @@ describe('канон правил — в одном месте (ADR-0011)', () =
     expect(code).not.toMatch(/max=\{99\}/)
   })
 
+  it('клиентская форма берёт нижнюю границу голов из канона, а не из литерала', () => {
+    // ScorersEditor клал нижнюю границу числом «1» собственным числом, при том что
+    // MIN_SCORER_GOALS в этом же файле уже импортирован: границы формы и сервера
+    // могли разойтись (и разошлись бы молча).
+    const code = readFileSync(`${SRC}/app/(frontend)/coach/matches/ScorersEditor.tsx`, 'utf8')
+    expect(code).toMatch(/MIN_SCORER_GOALS/)
+    expect(code).not.toMatch(/Math\.max\(\s*1\s*,/)
+  })
+
+  it('формы счёта и голов проверяют границы по канону ДО отправки', () => {
+    // Форма не должна отправлять значение, которое сервер отвергнет: счёт вне
+    // диапазона отвечал безликим 400 («Не удалось сохранить», без причины), а
+    // строка автора голов терялась на сервере МОЛЧА — тренер видел «✓ Сохранено»,
+    // а гола в матче не было.
+    for (const file of [
+      'app/(frontend)/coach/matches/MatchComposer.tsx',
+      'app/(frontend)/coach/matches/ResultEntry.tsx',
+    ]) {
+      const code = stripComments(readFileSync(`${SRC}/${file}`, 'utf8'))
+      expect(code, `${file}: счёт не проверяется по канону`).toMatch(/parseMatchScore\(/)
+      expect(code, `${file}: голы не проверяются по канону`).toMatch(/parseScorerGoals\(/)
+    }
+  })
+
   it('правило «счёт и голы» читают потребители, и их достаточно много', () => {
     // Страховка от «канон есть, а читает его один файл».
     const consumers = prodSources()

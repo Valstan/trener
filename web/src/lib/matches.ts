@@ -107,6 +107,9 @@ export const resolveMatchViews = async (
 // принимаются ТОЛЬКО как число — неявного приведения JS больше нет. Клиентские формы
 // шлют числа, поэтому для валидного ввода поведение прежнее.
 
+/** Минимальный счёт матча. */
+export const MIN_MATCH_SCORE = 0
+
 /** Максимальный счёт матча — страховка от мусора в теле запроса. */
 export const MAX_MATCH_SCORE = 999
 
@@ -117,7 +120,25 @@ export const MIN_SCORER_GOALS = 1
 export const MAX_SCORER_GOALS = 99
 
 /**
- * Счёт матча из клиентского ввода — только ЧИСЛО, целое, 0..MAX_MATCH_SCORE.
+ * Текст отказа по счёту — СОБРАН из границ канона.
+ *
+ * Числа не дублируются в тексте: граница меняется в одном месте, и текст едет за
+ * ней. Раньше маршрут отвечал на счёт вне диапазона безликим `{ ok: false }`, и
+ * форма показывала «Не удалось сохранить. Попробуйте ещё раз.» — тренер не
+ * понимал, что именно не так (счёт это или ещё что-то). Тот же класс, что в
+ * /coach/payment: там сумма вне диапазона отвечает причиной («Проверьте сумму»).
+ */
+export const MATCH_SCORE_BAD_INPUT = `Счёт матча — от ${MIN_MATCH_SCORE} до ${MAX_MATCH_SCORE}`
+
+/**
+ * Текст отказа по числу голов одного автора — СОБРАН из границ канона (см.
+ * MATCH_SCORE_BAD_INPUT).
+ */
+export const SCORER_GOALS_BAD_INPUT = `Голы одного игрока — от ${MIN_SCORER_GOALS} до ${MAX_SCORER_GOALS}`
+
+/**
+ * Счёт матча из клиентского ввода — только ЧИСЛО, целое,
+ * MIN_MATCH_SCORE..MAX_MATCH_SCORE.
  *
  * Неявное приведение JS — источник дефекта, а не способ передать счёт:
  * `Number(null)` = 0, `Number('')` = 0, `Number(true)` = 1, `Number([3])` = 3.
@@ -129,7 +150,10 @@ export const MAX_SCORER_GOALS = 99
  * @returns счёт либо null — «это не счёт».
  */
 export const parseMatchScore = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_MATCH_SCORE
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= MIN_MATCH_SCORE &&
+  value <= MAX_MATCH_SCORE
     ? value
     : null
 
@@ -173,21 +197,57 @@ export const validateScorePair = (value: unknown, otherValue: unknown): true | s
 /** Строка «автор гола» в том виде, как её присылает клиент. */
 type ScorerInput = { playerId?: unknown; goals?: unknown }
 
-/** Автор гола в том виде, как он пишется в матч. */
-export type Scorer = { player: number; goals: number }
+/**
+ * Автор гола в том виде, как он пишется в матч.
+ *
+ * Тип внутренний: наружу отдаётся `ScorersParse` (исход разбора), а сам `Scorer`
+ * в проекте никто не импортирует.
+ */
+type Scorer = { player: number; goals: number }
+
+/**
+ * Исход разбора авторов голов.
+ *
+ * `bad-input` — мусорный ввод клиента (см. parseMatchScorers): ответ 400 с
+ * причиной. `ok` — разобрано; при этом строка могла быть отброшена тихо (гонка
+ * перевода), и это НЕ ошибка ввода.
+ */
+export type ScorersParse =
+  | { ok: true; scorers: Scorer[] }
+  | { ok: false; reason: 'bad-input' }
 
 /**
  * Разбор авторов голов: только дети группы матча, голы — целое 1..99.
  *
- * Строки, правилам не соответствующие, отбрасываются МОЛЧА (не 400): гонка
- * «ребёнка перевели» не должна ронять сохранение матча.
+ * ДВА РАЗНЫХ ОТКАЗА, а раньше они были слиты в один («строку отбросить»):
+ *
+ *   • МУСОРНЫЙ ВВОД (`bad-input`) — строка не разбирается как строка: id ребёнка
+ *     не положительное целое, либо число голов не целое/вне 1..99. Ответ — 400
+ *     «плохой ввод» С ПРИЧИНОЙ. Почему: строка с живым id ребёнка и числом
+ *     голов — это запись, которую тренер хотел внести, и терять её молча
+ *     нельзя. Раньше она просто исчезала: тренер видел «✓ Сохранено», а гола
+ *     в матче не было — по журналу и по экрану это не отличить от «гол не
+ *     записан». Тот же класс, что закрыт в промтах КАРМАНА #965/#1032/#1294:
+ *     «клиентский мусор должен выглядеть как 400 «плохой ввод», а не как
+ *     «получилось»» (счёт вне диапазона отвечал безликим 400, и форма
+ *     показывала «Не удалось сохранить» без причины).
+ *
+ *   • ГОНКА (`ok`, строка отброшена тихо) — ребёнок не из группы матча. Это НЕ
+ *     мусор ввода, а состояние мира: ребёнка перевели в другую группу между
+ *     сбором формы и сохранением. Отбрасываем ТИХО (не 400), как было: гонка
+ *     перевода не должна ронять сохранение матча.
  *
  * НЕ-объект в списке (например, `null`) — тоже отбрасывается, а не роняет
  * запрос: раньше такая строка падала в `s.playerId` и уводила весь маршрут в
- * 500, хотя правило прямо велит такие строки отбрасывать.
+ * 500, хотя правило прямо велит такие строки отбрасывать. Отличать её от
+ * мусорного ввода можно: в пустой строке нет ни id ребёнка, ни числа голов —
+ * терять нечего, а в строке с id и числом — есть что потерять.
  */
-export const parseMatchScorers = (raw: unknown, validPlayerIds: ReadonlySet<number>): Scorer[] => {
-  if (!Array.isArray(raw)) return []
+export const parseMatchScorers = (
+  raw: unknown,
+  validPlayerIds: ReadonlySet<number>,
+): ScorersParse => {
+  if (!Array.isArray(raw)) return { ok: true, scorers: [] }
   const out: Scorer[] = []
   for (const row of raw as (ScorerInput | null | undefined)[]) {
     if (typeof row !== 'object' || row === null) continue
@@ -198,18 +258,19 @@ export const parseMatchScorers = (raw: unknown, validPlayerIds: ReadonlySet<numb
     // и тип значения здесь часть контракта (канон, lib/clientInput.ts). Раньше
     // стояла текстовая форма (parseIdParam) — она принимала «7» строкой, и
     // один и тот же класс ввода («id не того типа») в одних маршрутах давал 400,
-    // а здесь — тихо отбрасывался.
+    // а здесь — тихо отбрасывался. Теперь одинаково: 400 «плохой ввод».
     const player = parseIdNumber(row.playerId)
-    if (player == null) continue
+    if (player == null) return { ok: false, reason: 'bad-input' }
     // Число голов — по канону: только число в диапазоне. Раньше стояло
     // `Number(row.goals)`: `true` превращался в один гол, `[3]` — в три, а строка
     // «3» проходила как число.
     const goals = parseScorerGoals(row.goals)
-    if (goals == null) continue
+    if (goals == null) return { ok: false, reason: 'bad-input' }
+    // Ребёнок не из группы матча — гонка перевода: тихо, без 400.
     if (!validPlayerIds.has(player)) continue
     out.push({ player, goals })
   }
-  return out
+  return { ok: true, scorers: out }
 }
 
 // КАНОН «автор гола — ребёнок из группы матча» (ADR-0011: одно правило — одно место).
@@ -228,10 +289,11 @@ export const parseMatchScorers = (raw: unknown, validPlayerIds: ReadonlySet<numb
 //
 // ТЕПЕРЬ подготовка правила — здесь, а маршруты читают её.
 //
-// ЧТО НЕ МЕНЯЕТСЯ (важно): те же данные, тот же запрос, тот же лимит и тот же
-// исход — строки, правилам не соответствующие, отбрасываются МОЛЧА (не 400:
-// гонка «ребёнка перевели» не должна ронять сохранение матча). Для валидного
-// ввода поведение прежнее.
+// ЧТО НЕ МЕНЯЕТСЯ (важно): те же данные, тот же запрос, тот же лимит; для
+// ВАЛИДНОГО ввода поведение прежнее. Различаются два отказа (см.
+// parseMatchScorers): мусорный ввод клиента → 400 с причиной (раньше строка
+// исчезала молча), гонка «ребёнка перевели» → тихо, как было (гонка перевода
+// не должна ронять сохранение матча).
 //
 // ЛИМИТ — параметр вызывающего (как в каноне «дети групп»): предел выборки
 // разный у разных мест, и канон его не навязывает. Здесь он тот же, что и был.
@@ -256,10 +318,10 @@ export const parseScorersForGroup = async (
   groupId: number,
   raw: unknown,
   { limit }: { limit?: number } = {},
-): Promise<Scorer[]> => {
+): Promise<ScorersParse> => {
   // Пустой ввод — ни одного автора, и ЗАПРОСА НЕТ (как было в маршрутах:
   // проверка на массив стояла до чтения детей группы).
-  if (!Array.isArray(raw) || raw.length === 0) return []
+  if (!Array.isArray(raw) || raw.length === 0) return { ok: true, scorers: [] }
   const children = await groupChildren(payload, [groupId], { limit })
   const validPlayerIds = new Set(children.map((c) => c.id))
   return parseMatchScorers(raw, validPlayerIds)
