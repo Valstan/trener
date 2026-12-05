@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
+import { authorLabel } from '@/lib/authorName'
 import { parseIdParam } from '@/lib/clientInput'
 import { feeForGroup } from '@/lib/fee'
 import { ownChildrenWhere } from '@/lib/ownChildren'
@@ -49,7 +50,7 @@ const Page = async ({ params }: { params: Promise<{ id: string }> }) => {
   return <AppShell title={parentName ?? 'Родитель'} tabs={staffTabs(user)} active="payments" back={{ href: '/coach/payment-chats' }}>
     <div className="card stack-sm"><strong>{parentName}</strong><span className="muted small">{branchName}</span>{children.docs.map((child) => { const subscription = latest.get(child.id); return <div className="row-between small" key={child.id}><span>{child.name} · {child.group && typeof child.group === 'object' ? child.group.name : 'Группа ещё не назначена'}</span><span>оплачено по {fmt(subscription?.paidUntil)}{subscription?.amount != null ? ` · последний платёж ${subscription.amount} ₽` : ''}</span></div> })}</div>
     <div style={{ marginTop: '0.75rem' }}><QuickPayment players={quickChildren} /></div>
-    <div className="stack-sm" style={{ marginTop: '1rem' }}>{messages.docs.map((message) => <div className={message.authorRole === 'staff' ? 'card card-accent' : 'card'} key={message.id}><strong className="small">{message.authorName}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{message.body}</p></div>)}<PaymentMessageForm threadId={id} /></div>
+    <div className="stack-sm" style={{ marginTop: '1rem' }}>{messages.docs.map((message) => <div className={message.authorRole === 'staff' ? 'card card-accent' : 'card'} key={message.id}><strong className="small">{authorLabel(message.authorName, message.authorRole === 'staff' ? 'Бухгалтерия школы' : 'Родитель')}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{message.body}</p></div>)}<PaymentMessageForm threadId={id} /></div>
   </AppShell>
 }
 export default Page

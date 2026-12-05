@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { isChild, isCoach, isOwner, isParent, isPending } from '@/access/roles'
+import { authorLabel } from '@/lib/authorName'
 import { parseIdParam } from '@/lib/clientInput'
 import { formatRuDateTime } from '@/lib/formatDate'
 import { relId } from '@/lib/relId'
@@ -101,7 +102,7 @@ const TopicPage = async ({ params }: { params: Promise<{ id: string }> }) => {
                 style={{ marginLeft: mine ? '1.5rem' : 0, marginRight: mine ? 0 : '1.5rem' }}
               >
                 <div className="row-between" style={{ alignItems: 'baseline', gap: '0.5rem' }}>
-                  <strong className="small">{m.authorName || 'Участник'}</strong>
+                  <strong className="small">{authorLabel(m.authorName, 'Участник')}</strong>
                   <span className="muted small">
                     {ROLE_LABEL[m.authorRole ?? ''] ?? ''} · {fmtWhen(m.createdAt)}
                   </span>

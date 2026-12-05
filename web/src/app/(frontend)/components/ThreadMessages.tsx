@@ -1,14 +1,12 @@
 import React from 'react'
 
 import { formatDateTime } from '@/lib/notifications/describe'
+import type { ThreadMessage } from '@/lib/threadMessages'
 
-export type ThreadMessage = {
-  id: string
-  authorRole: 'parent' | 'coach'
-  authorName: string
-  body: string
-  createdAt: string | null
-}
+// Тип сообщения нитки — по канону (lib/threadMessages.ts): собирает его один
+// модуль, а экран только рисует. Раньше тип лежал здесь, а сама переписка
+// собиралась в двух местах (экраны родителя и тренера) — копии правила подписи
+// автора разошлись (см. lib/threadMessages.ts).
 
 // Нитка чата M4 (server-render). Реплики тренера визуально отличены от родительских
 // (акцентная рамка + сторона), автор — по authorRole (author может быть SET NULL
