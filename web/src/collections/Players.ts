@@ -8,6 +8,7 @@ import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
 import { cleanupPlayerRelations } from '../hooks/cleanupPlayerRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { adminBranchId, adminOrStaffField, branchGroupIds, branchIdsForGroups, coachGroupIds, isChild, isCoach, isFullOwner, isParent, ownerField } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { branchChildrenWhere } from '../lib/branchChildren'
 
 // Ребёнок (игрок).
@@ -83,7 +84,7 @@ export const Players: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     {
       name: 'name',

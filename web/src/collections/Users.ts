@@ -3,6 +3,7 @@ import type { Access, CollectionConfig } from 'payload'
 import { adminOnly } from '../access/adminOnly'
 import { adminOrSelf } from '../access/adminOrSelf'
 import { hasRole, isDemo, ownerField, rolesField } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { cleanupUserRelations } from '../hooks/cleanupUserRelations'
 import { ensureFirstUserAdmin } from '../hooks/ensureFirstUserAdmin'
 import { blockFirstRegister } from './firstRegisterGuard'
@@ -121,7 +122,10 @@ export const Users: CollectionConfig = {
       // выбора роли (он отказывает, когда роль уже задана) и сразу ставил заявку в
       // инбокс владельца с подменённой ролью — а роль по заявке берётся именно отсюда.
       // admin.readOnly защищает только UI. Теперь роль выбирает сервер (/onboarding/role/select).
-      access: { create: () => false, update: () => false },
+      // Запись закрыта КАНОНОМ («поле-штамп ставит сервер»,
+      // access/serverStampedField.ts): прежний литерал правила стоял здесь своей
+      // копией.
+      access: { create: serverStampedField, update: serverStampedField },
       admin: { readOnly: true, description: 'Самостоятельный выбор до одобрения заявки.' },
     },
     {

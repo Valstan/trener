@@ -3,6 +3,7 @@ import type { Access, CollectionConfig, PayloadRequest } from 'payload'
 import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
 import { collectionReadScope } from '../access/readScope'
 import { adminOrStaffField } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { cleanupMatchRelations } from '../hooks/cleanupMatchRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutMatchChange } from '../hooks/fanOutMatchChange'
@@ -81,7 +82,7 @@ export const Matches: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     {
       // Аудит #057 (вектор b): группа матча задаётся сервером (/coach/match) — из

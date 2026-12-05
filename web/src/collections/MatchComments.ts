@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { isFullOwner } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutMatchComment } from '../hooks/fanOutMatchComment'
 import { readMatchParticipants } from './Matches'
@@ -38,7 +39,7 @@ export const MatchComments: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     { name: 'match', type: 'relationship', relationTo: 'matches', required: true, index: true },
     { name: 'group', type: 'relationship', relationTo: 'groups', required: true, index: true, admin: { readOnly: true } },

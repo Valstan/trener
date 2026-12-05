@@ -124,3 +124,52 @@ describe('stampSubscription — граница филиала и штамп', ()
     expect(data.branch).toBe(7)
   })
 })
+
+// Регресс на реальный дефект (промт КАРМАНА #1310): штампы записи оплаты были
+// заполняемыми «только если пусто» (`data.recordedBy == null`,
+// `data.branch == null`), и присланное клиентом значение ПОБЕЖДАЛО. У
+// subscriptions write идёт через REST (access.create у админа филиала отдаёт
+// Where, а на создании Where не фильтрует — G211), поэтому `POST
+// /api/subscriptions` с чужим `recordedBy`/`branch` проходил: журнал оплат
+// называл чужого человека, а платёж приписывался чужому филиалу (по этому полю
+// read-скоуп админа филиала отдаёт запись).
+describe('stampSubscription — штамп авторитетный (клиент не переписывает)', () => {
+  it('присланные recordedBy и branch перетираются штампом', async () => {
+    const payload = payloadMock({ player: { id: 5, group: null, branch: 3 } })
+    const data: Record<string, unknown> = {
+      player: 5,
+      recordedBy: 999,
+      branch: 999,
+      paidUntil: '2027-01-01',
+    }
+
+    await call({ data, user: ADMIN, payload })
+
+    expect(data.recordedBy).toBe(2)
+    expect(data.branch).toBe(3)
+  })
+
+  it('присланный branch не проходит и когда ребёнок без группы и без своего филиала', async () => {
+    const payload = payloadMock({ player: { id: 5, group: null, branch: null } })
+    const data: Record<string, unknown> = { player: 5, branch: 999 }
+
+    await call({ data, user: OWNER, payload })
+
+    // Филиал определить нечем → денорм пуст (а не чужое значение из запроса).
+    expect(data.branch).toBeNull()
+  })
+
+  it('запись без пользователя (сид) — «кто записал» пуст, а не значение из тела', async () => {
+    const payload = payloadMock({ player: { id: 5, group: null, branch: 3 } })
+    const data: Record<string, unknown> = { player: 5, recordedBy: 999 }
+
+    await stampSubscription({
+      data,
+      operation: 'create',
+      req: { user: null, payload },
+    } as never)
+
+    expect(data.recordedBy).toBeNull()
+    expect(data.branch).toBe(3)
+  })
+})

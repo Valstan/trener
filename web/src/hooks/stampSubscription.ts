@@ -28,6 +28,14 @@ import { resolvePlayerBranch } from '../lib/playerBranch'
 // Теперь сбой чтения виден в журнале, и для админа филиала он означает отказ:
 // границу, которую нельзя проверить, не проходят вслепую. Владелец сети
 // (myBranch = null) ограничен только своими правами — ему отказ не мешает.
+//
+// ШТАМПЫ АВТОРИТЕТНЫ. Раньше хук заполнял их «только если пусто»
+// (`data.recordedBy == null`, `data.branch == null`) — и присланное клиентом
+// значение ПОБЕЖДАЛО: `POST /api/subscriptions` с чужим `recordedBy`/`branch`
+// проходил (у subscriptions write идёт через REST, а access-Where на создании
+// не фильтрует — G211). Теперь сервер перетирает присланное значение — так же,
+// как `contentHash` в hooks/guardLegalDocument.ts. Плюс сами поля закрыты на
+// запись (канон «поле-штамп ставит сервер», access/serverStampedField.ts).
 export const stampSubscription: CollectionBeforeChangeHook<Subscription> = async ({
   data,
   operation,
@@ -35,7 +43,8 @@ export const stampSubscription: CollectionBeforeChangeHook<Subscription> = async
 }) => {
   if (operation !== 'create' || !data) return data
 
-  if (req.user && data.recordedBy == null) data.recordedBy = req.user.id
+  // «Кто записал» — тот, кто записал. Значение из тела запроса не принимается.
+  data.recordedBy = req.user ? req.user.id : null
 
   const playerId = relId(data.player)
   if (playerId == null) return data
@@ -78,7 +87,10 @@ export const stampSubscription: CollectionBeforeChangeHook<Subscription> = async
     throw new Error('Оплату можно записать только ребёнку своего филиала')
   }
 
-  if (data.branch == null && branchId != null) data.branch = Number(branchId)
+  // Денорм филиала на момент оплаты — авторитетный: значение из тела запроса
+  // не принимается, филиал — по канону (lib/playerBranch.ts). Пусто, если
+  // филиал определить нечем (ребёнок без группы и без своего филиала).
+  data.branch = branchId != null ? Number(branchId) : null
 
   return data
 }
