@@ -1,5 +1,6 @@
 import type { Access } from 'payload'
 
+import { scopeHasGroup } from '@/lib/groupScope'
 import { relId } from '../lib/relId'
 
 import { hasRole, isFullOwner, staffScope } from './roles'
@@ -27,6 +28,11 @@ export const adminOrCoachOwnGroup: Access = async ({ req }) => {
 // на create нет документа для Where-фильтра, поэтому проверяем req.data.group.
 // Без этого REST `POST /api/players` / `POST /api/training-sessions` открывал
 // запись в чужую группу любому owner/admin/coach (аудит #015).
+//
+// Проверка «эта группа — в скоупе персонала» — канон (lib/groupScope.ts,
+// scopeHasGroup): то же правило читают staffCanManageGroup (маршруты) и
+// coachCanSeeSession (экран coverage). Раньше здесь стояла его копия
+// (`scope.groups.some((id) => String(id) === String(groupId))`).
 export const createInOwnGroup: Access = async ({ req, data }) => {
   const { user } = req
   if (!user) return false
@@ -37,5 +43,5 @@ export const createInOwnGroup: Access = async ({ req, data }) => {
   const groupId = relId(raw)
   if (groupId == null) return false
   const scope = await staffScope(req, user)
-  return scope.groups.some((id) => String(id) === String(groupId))
+  return scopeHasGroup(scope, groupId)
 }

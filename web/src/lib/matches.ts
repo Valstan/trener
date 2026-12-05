@@ -1,7 +1,8 @@
-import type { BasePayload } from 'payload'
+import type { BasePayload, Payload } from 'payload'
 
 import type { MatchView } from '@/app/(frontend)/components/MatchCard'
 import { parseIdNumber } from './clientInput'
+import { groupChildren } from './groupChildren'
 import { relId } from './relId'
 
 // Минимальная форма match-дока (depth:0), которую отдаёт scoped-find на страницах.
@@ -209,6 +210,59 @@ export const parseMatchScorers = (raw: unknown, validPlayerIds: ReadonlySet<numb
     out.push({ player, goals })
   }
   return out
+}
+
+// КАНОН «автор гола — ребёнок из группы матча» (ADR-0011: одно правило — одно место).
+//
+// Правило «кто может быть автором гола в матче группы» на ПУТИ ЗАПИСИ МАРШРУТА
+// было написано в ДВУХ местах — ПОБАЙТНО ОДИНАКОВЫМ блоком:
+//
+//   • app/(frontend)/coach/match/route.ts — создание матча;
+//   • app/(frontend)/coach/match/result/route.ts — внесение результата.
+//
+// Обе копии состояли из одного и того же: прочитать детей группы (канон
+// «дети групп», lib/groupChildren.ts), собрать из них множество допустимых
+// игроков и отдать его разбору авторов (parseMatchScorers). Правило надо было
+// искать в двух файлах, а третий маршрут («переиграть матч») скопировал бы его
+// снова — и забыл бы про лимит выборки или про тихое отбрасывание.
+//
+// ТЕПЕРЬ подготовка правила — здесь, а маршруты читают её.
+//
+// ЧТО НЕ МЕНЯЕТСЯ (важно): те же данные, тот же запрос, тот же лимит и тот же
+// исход — строки, правилам не соответствующие, отбрасываются МОЛЧА (не 400:
+// гонка «ребёнка перевели» не должна ронять сохранение матча). Для валидного
+// ввода поведение прежнее.
+//
+// ЛИМИТ — параметр вызывающего (как в каноне «дети групп»): предел выборки
+// разный у разных мест, и канон его не навязывает. Здесь он тот же, что и был.
+//
+// ⚠️ Путь записи КОЛЛЕКЦИИ (админка Payload, REST-PATCH) — другая ФОРМА ответа,
+// а не другое правило: там та же проверка отдаёт ОТКАЗ («Гол может забить только
+// ребёнок из группы этого матча»), а не тихое отбрасывание. Форма ответа
+// разная — правило одно; см. validateScorersGroup ниже.
+//
+// Гейт на возврат копии правила — lib/matches.gates.test.ts.
+
+/**
+ * Авторы гола для матча группы — по канону.
+ *
+ * @param payload служебный доступ (overrideAccess внутри find'а)
+ * @param groupId группа матча
+ * @param raw список строк «автор гола» из клиентского ввода
+ * @param limit предел выборки детей группы — задаёт вызывающий
+ */
+export const parseScorersForGroup = async (
+  payload: Payload,
+  groupId: number,
+  raw: unknown,
+  { limit }: { limit?: number } = {},
+): Promise<Scorer[]> => {
+  // Пустой ввод — ни одного автора, и ЗАПРОСА НЕТ (как было в маршрутах:
+  // проверка на массив стояла до чтения детей группы).
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  const children = await groupChildren(payload, [groupId], { limit })
+  const validPlayerIds = new Set(children.map((c) => c.id))
+  return parseMatchScorers(raw, validPlayerIds)
 }
 
 // Правило «гол может забить только ребёнок из группы этого матча» (#057, векторы b, f).

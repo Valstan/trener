@@ -4,8 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { isStaffRole } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
-import { groupChildren } from '@/lib/groupChildren'
-import { parseMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
+import { parseMatchScore, parseScorersForGroup } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
@@ -63,14 +62,10 @@ export const POST = async (req: Request): Promise<Response> => {
     }
 
     // Авторы голов: только дети группы матча (чужих тихо отбрасываем, как в /coach/match).
-    // Правило разбора — общий канон (lib/matches.ts).
-    const rawScorers = parsed.scorers
-    let scorers: Scorer[] = []
-    if (Array.isArray(rawScorers) && rawScorers.length) {
-      const children = await groupChildren(payload, [groupId], { limit: 1000 })
-      const validPlayerIds = new Set(children.map((c) => c.id))
-      scorers = parseMatchScorers(rawScorers, validPlayerIds)
-    }
+    // Правило — общий канон (lib/matches.ts, parseScorersForGroup); раньше его
+    // подготовка стояла здесь своей копией, побайтно совпадавшей с копией в
+    // /coach/match.
+    const scorers = await parseScorersForGroup(payload, groupId, parsed.scorers, { limit: 1000 })
 
     await payload.update({
       collection: 'matches',

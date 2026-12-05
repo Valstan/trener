@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { staffCanManageGroup } from './groupScope'
+import type { StaffScope } from '@/access/roles'
+
+import { scopeHasGroup, staffCanManageGroup } from './groupScope'
 
 // Граница D-029/#166: демо-владелец (roles:['owner'], demo:true) — НЕ живой владелец.
 // Он скоупится своим демо-филиалом, как branch-admin; живой владелец — любая группа;
@@ -48,5 +50,59 @@ describe('staffCanManageGroup', () => {
     )
     expect(await staffCanManageGroup(payload, coach, 3)).toBe(true)
     expect(await staffCanManageGroup(payload, coach, 1)).toBe(false)
+  })
+})
+
+// Канон «группа в скоупе персонала» (ADR-0011: одно правило — одно место).
+//
+// Правило отвечает на вопрос «эта группа — в скоупе этого персонала?» и писалось
+// в четырёх местах (access/byGroup.ts, lib/groupScope.ts, lib/coverage.ts,
+// hooks/guardTopicGroup.ts) — с двумя разными формами сравнения id'ов. Канон id'ов
+// проекта (lib/relId.ts) говорит: сравнение числовое, разные представления одного
+// id не должны выглядеть как разные значения. Это уже было КОНТРАКТОМ
+// staffCanManageGroup (см. тест выше: строковый id '15' проходит против числового
+// скоупа) — а две другие копии правила считали строго и отказывали.
+const scope = (groups: (string | number)[], all = false): StaffScope => ({
+  all,
+  groups,
+  branches: [],
+})
+
+describe('scopeHasGroup', () => {
+  it('владелец сети — любая группа', () => {
+    expect(scopeHasGroup(scope([], true), 42)).toBe(true)
+    expect(scopeHasGroup(scope([], true), '42')).toBe(true)
+  })
+
+  it('группа персонала — в скоупе, чужая — нет', () => {
+    const s = scope([6, 7])
+    expect(scopeHasGroup(s, 6)).toBe(true)
+    expect(scopeHasGroup(s, 7)).toBe(true)
+    expect(scopeHasGroup(s, 8)).toBe(false)
+  })
+
+  it('разные представления одного id — один и тот же id', () => {
+    // Канон id'ов (lib/relId.ts): «6» и 6 — один id. Расхождение форм сравнения
+    // было ровно здесь: строгая копия (includes) отказывала там, где
+    // нормализованная (String-сравнение) разрешала.
+    expect(scopeHasGroup(scope(['6']), 6)).toBe(true)
+    expect(scopeHasGroup(scope([6]), '6')).toBe(true)
+    expect(scopeHasGroup(scope(['6']), '7')).toBe(false)
+  })
+
+  it('группа не задана — никакая (у записи просто нет группы)', () => {
+    const s = scope([6])
+    expect(scopeHasGroup(s, null)).toBe(false)
+    expect(scopeHasGroup(s, undefined)).toBe(false)
+  })
+
+  it('пустой скоуп — ничего', () => {
+    expect(scopeHasGroup(scope([]), 6)).toBe(false)
+  })
+
+  it('ложное совпадение невозможно: разные id не совпадают', () => {
+    const s = scope([6])
+    expect(scopeHasGroup(s, 16)).toBe(false)
+    expect(scopeHasGroup(s, 'a6')).toBe(false)
   })
 })

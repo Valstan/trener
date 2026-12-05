@@ -13,8 +13,7 @@ import {
   clientTextBadInput,
   parseClientText,
 } from '@/lib/clientText'
-import { groupChildren } from '@/lib/groupChildren'
-import { parseMatchScore, parseMatchScorers, type Scorer } from '@/lib/matches'
+import { parseMatchScore, parseScorersForGroup } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -94,14 +93,12 @@ export const POST = async (req: Request): Promise<Response> => {
 
     // Авторы голов: только у сыгранного матча и только дети ЭТОЙ группы (иначе тихо
     // отбрасываем — не 400, чтобы гонка «ребёнка перевели» не роняла сохранение).
-    // Правило разбора — общий канон (lib/matches.ts).
-    const rawScorers = hasScore ? parsed.scorers : []
-    let scorers: Scorer[] = []
-    if (Array.isArray(rawScorers) && rawScorers.length) {
-      const children = await groupChildren(payload, [groupId], { limit: 1000 })
-      const validPlayerIds = new Set(children.map((c) => c.id))
-      scorers = parseMatchScorers(rawScorers, validPlayerIds)
-    }
+    // Правило — общий канон (lib/matches.ts, parseScorersForGroup); раньше его
+    // подготовка стояла здесь своей копией, побайтно совпадавшей с копией в
+    // /coach/match/result.
+    const scorers = await parseScorersForGroup(payload, groupId, hasScore ? parsed.scorers : [], {
+      limit: 1000,
+    })
 
     await payload.create({
       collection: 'matches',

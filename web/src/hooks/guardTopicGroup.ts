@@ -1,6 +1,7 @@
 import type { CollectionBeforeValidateHook } from 'payload'
 
-import { relId } from '@/lib/relId'
+import { scopeHasGroup } from '@/lib/groupScope'
+import { relId, sameId } from '@/lib/relId'
 
 import { isFullOwner, staffScope } from '../access/roles'
 
@@ -42,7 +43,8 @@ export const guardTopicGroup: CollectionBeforeValidateHook = async ({ data, req,
     const branchRaw = data.branch ?? originalDoc?.branch
     const branchId = relId(branchRaw)
     if (branchId == null) throw new Error('У темы филиала должен быть филиал')
-    if (!staff.branches.map(String).includes(String(branchId))) {
+    // Сравнение — по канону id'ов (lib/relId.ts, sameId): «id 6» и 6 — один id.
+    if (!staff.branches.some((b) => sameId(b, branchId))) {
       throw new Error('Тему можно завести только в своём филиале')
     }
     return data
@@ -52,9 +54,20 @@ export const guardTopicGroup: CollectionBeforeValidateHook = async ({ data, req,
   const id = relId(groupId)
   if (id == null) throw new Error('У темы должна быть группа')
 
-  // Сравнение строгое, как было до канона: id'ы групп — числа (Postgres), и ослаблять
-  // гейт до «строкового равенства» тут незачем — это проверка доступа, а не формат.
-  if (!staff.groups.includes(id)) {
+  // «Эта группа — в скоупе персонала» — канон (lib/groupScope.ts, scopeHasGroup).
+  // Раньше здесь стояла его копия со СТРОГИМ сравнением (`staff.groups.includes(id)`),
+  // тогда как родственный канон выбора цели (lib/chatTopicScope.ts) и две копии
+  // правила записи (access/byGroup.ts, lib/groupScope.ts) считают приведённые к
+  // строке значения. Две половины ОДНОГО правила считали по-разному: при id,
+  // пришедшем строкой, выбор цели проходил, а тема не заводилась («Не удалось
+  // создать чат.») — ровно тот класс, что уже чинили для демо-владельца
+  // (access/demoReadScope.test.ts: «чтение было строго уже записи»).
+  //
+  // Строгость сравнения здесь была не «усилением» гейта, а расхождением форм:
+  // канон id'ов проекта прямо говорит, что разные представления одного id не
+  // должны выглядеть как разные значения. Гейт не ослаблен — ложное совпадение
+  // невозможно (6 и '6' — один и тот же id).
+  if (!scopeHasGroup(staff, id)) {
     throw new Error('Тему можно завести только в своей группе')
   }
   return data
