@@ -731,11 +731,15 @@ describe('канон правил — в одном месте (ADR-0011)', () =
   // маршрутах — своими словами. Копии разошлись по КРАЯМ имени (платёжный диалог
   // обрезал, чат и комментарий к матчу — нет) и по ПУСТОМУ имени (имя из одних
   // пробелов считалось именем: подписью автора становилась подпись из пробела).
+  //
+  // Правило имеет ДВЕ половины: запись снимка (authorNameOf — три маршрута) и
+  // показ подписи на экране (authorLabel — шесть мест). Обе живут в одном файле,
+  // и обе половины должны остаться в нём (гейт показа — lib/threadMessages.gates.test.ts).
 
   it('правило «как зовут автора» определено ровно в одном месте — lib/authorName.ts', () => {
     const offenders = sources()
       .filter(({ rel }) => rel !== AUTHOR_NAME_HOME)
-      .filter(({ code }) => /const\s+(authorNameOf|storedUserName)\b/.test(code))
+      .filter(({ code }) => /const\s+(authorNameOf|storedUserName|authorLabel)\b/.test(code))
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })

@@ -6,15 +6,17 @@ import React from 'react'
 
 import { hasRole, isFullOwner } from '@/access/roles'
 import type { Group, User } from '@/payload-types'
+import { authorLabel } from '@/lib/authorName'
 import { parseIdParam } from '@/lib/clientInput'
 import { readByIdOrNull } from '@/lib/dbRead'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
+import { threadMessages, type ThreadMessage } from '@/lib/threadMessages'
 
 import { AppShell, staffTabs } from '../../../components/AppShell'
 import { MarkRead } from './MarkRead'
 import { ReplyForm } from '../../../components/ReplyForm'
-import { ThreadMessages, type ThreadMessage } from '../../../components/ThreadMessages'
+import { ThreadMessages } from '../../../components/ThreadMessages'
 
 // Нитка чата M4 глазами тренера: голова (вопрос родителя) + реплики + форма ответа.
 // #015: тренер видит ТОЛЬКО нитки своих групп (проверка владения, 404 без различения).
@@ -96,26 +98,31 @@ const CoachThreadPage = async ({ params }: { params: Promise<{ id: string }> }) 
     }),
   ])
 
-  const parentName = parent?.name ?? 'Родитель'
-  const messages: ThreadMessage[] = [
-    {
-      id: 'head',
-      authorRole: 'parent' as const,
-      authorName: parentName,
-      body: question.body,
-      createdAt: question.createdAt ?? null,
-    },
-    ...replies.docs.map((m) => {
-      const author = typeof m.author === 'object' && m.author !== null ? m.author : null
-      return {
-        id: String(m.id),
-        authorRole: m.authorRole,
-        authorName: author?.name ?? (m.authorRole === 'coach' ? 'Тренер' : parentName),
-        body: m.body,
-        createdAt: m.createdAt ?? null,
-      }
-    }),
-  ]
+  // Подпись родителя — по канону имён (lib/authorName.ts): имя КАК ЕСТЬ, а имени
+  // нет — надпись места («Родитель»). Раньше стояло `parent?.name ?? 'Родитель'`:
+  // имя из одних пробелов считалось именем, и подпись становилась пустой.
+  const parentName = authorLabel(parent?.name, 'Родитель')
+
+  // Переписка — по канону (lib/threadMessages.ts): голова (вопрос) + реплики,
+  // подпись автора — по правилу имён (lib/authorName.ts).
+  //
+  // Раньше переписку собирал сам экран, и подпись автора считалась здесь своей
+  // строкой — по НАЛИЧИЮ имени, тогда как на экране родителя — по РОЛИ. Две
+  // половины одного правила считали по-разному, а имя у тренера (у users.name
+  // нет обязательности) бывает пустым — и подпись становилась пустой.
+  const messages: ThreadMessage[] = threadMessages({
+    head: { body: question.body, createdAt: question.createdAt ?? null },
+    parentName: parent?.name,
+    parentFallback: 'Родитель',
+    coachFallback: 'Тренер',
+    replies: replies.docs.map((m) => ({
+      id: m.id,
+      author: m.author,
+      authorRole: m.authorRole,
+      body: m.body,
+      createdAt: m.createdAt ?? null,
+    })),
+  })
 
   return (
     <AppShell title="Переписка" back={{ href: '/coach/questions' }} tabs={staffTabs(user)} active="questions">

@@ -5,6 +5,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { isChild, isCoach, isOwner, isParent, isPending } from '@/access/roles'
+import { authorLabel } from '@/lib/authorName'
 import { parseIdParam } from '@/lib/clientInput'
 import { resolveMatchViews } from '@/lib/matches'
 
@@ -49,7 +50,7 @@ const MatchPage = async ({ params }: { params: Promise<{ id: string }> }) => {
     <div className="stack-sm">
       {comments.docs.length === 0 && <p className="muted">Комментариев пока нет.</p>}
       {comments.docs.map((comment) => <div className="card" key={comment.id}>
-        <div className="row-between"><strong>{comment.authorName}</strong><span className="muted small">{new Date(comment.createdAt).toLocaleString('ru-RU')}</span></div>
+        <div className="row-between"><strong>{authorLabel(comment.authorName, 'Участник')}</strong><span className="muted small">{new Date(comment.createdAt).toLocaleString('ru-RU')}</span></div>
         <p className="pre">{comment.body}</p>
       </div>)}
       <MatchCommentForm matchId={matchId} />

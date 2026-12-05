@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { authorNameOf, storedUserName } from './authorName'
+import { authorLabel, authorNameOf, storedUserName } from './authorName'
 import { MAX_USER_NAME } from './clientText'
 
 // КАНОН «как зовут автора» (ADR-0011): правило было написано в трёх маршрутах —
@@ -49,6 +49,46 @@ describe('authorNameOf — имя автора в неизменяемом со�
   it('имя ровно в границе — не режется', () => {
     const exact = 'я'.repeat(MAX_USER_NAME)
     expect(authorNameOf({ name: exact }, 'Участник')).toBe(exact)
+  })
+})
+
+describe('authorLabel — подпись автора на экране', () => {
+  it('имя — как есть', () => {
+    expect(authorLabel('Иван Петров', 'Участник')).toBe('Иван Петров')
+  })
+
+  it('имя из одних пробелов — это «имени нет», а не подпись из пробела', () => {
+    expect(authorLabel('   ', 'Участник')).toBe('Участник')
+    expect(authorLabel('\t\n', 'Участник')).toBe('Участник')
+  })
+
+  it('пустая строка — «имени нет»', () => {
+    expect(authorLabel('', 'Участник')).toBe('Участник')
+  })
+
+  it('имени нет (null/undefined) — надпись места', () => {
+    expect(authorLabel(null, 'Участник')).toBe('Участник')
+    expect(authorLabel(undefined, 'Участник')).toBe('Участник')
+  })
+
+  it('не строка — «имени нет» (снимок/связь могли прийти не строкой)', () => {
+    expect(authorLabel(42, 'Участник')).toBe('Участник')
+    expect(authorLabel({}, 'Участник')).toBe('Участник')
+  })
+
+  it('надпись места — своя у каждого экрана (правило одно, надпись — аргумент)', () => {
+    expect(authorLabel('', 'Бухгалтерия школы')).toBe('Бухгалтерия школы')
+    expect(authorLabel('', 'Тренер')).toBe('Тренер')
+    expect(authorLabel('', 'Вы')).toBe('Вы')
+  })
+
+  it('края имени НЕ срезаются (на экране имя видно как есть)', () => {
+    expect(authorLabel('  Иван Петров  ', 'Участник')).toBe('  Иван Петров  ')
+  })
+
+  it('длинное имя НЕ режется: обрезка — правило снимка, а не подписи', () => {
+    const long = 'я'.repeat(MAX_USER_NAME + 50)
+    expect(authorLabel(long, 'Участник')).toBe(long)
   })
 })
 

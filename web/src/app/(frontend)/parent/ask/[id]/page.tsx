@@ -10,10 +10,11 @@ import { parseIdParam } from '@/lib/clientInput'
 import { readByIdOrNull } from '@/lib/dbRead'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
+import { threadMessages, type ThreadMessage } from '@/lib/threadMessages'
 
 import { AppShell, PARENT_TABS } from '../../../components/AppShell'
 import { ReplyForm } from '../../../components/ReplyForm'
-import { ThreadMessages, type ThreadMessage } from '../../../components/ThreadMessages'
+import { ThreadMessages } from '../../../components/ThreadMessages'
 
 // Нитка чата M4 глазами родителя: его вопрос + ответы тренера + форма реплики.
 // #015: родитель видит ТОЛЬКО свои нитки (question.parent === user, 404 без различения).
@@ -71,25 +72,27 @@ const ParentThreadPage = async ({ params }: { params: Promise<{ id: string }> })
     }),
   ])
 
-  const messages: ThreadMessage[] = [
-    {
-      id: 'head',
-      authorRole: 'parent' as const,
-      authorName: user.name ?? 'Вы',
-      body: question.body,
-      createdAt: question.createdAt ?? null,
-    },
-    ...replies.docs.map((m) => {
-      const author = typeof m.author === 'object' && m.author !== null ? m.author : null
-      return {
-        id: String(m.id),
-        authorRole: m.authorRole,
-        authorName: m.authorRole === 'coach' ? (author?.name ?? 'Тренер') : (user.name ?? 'Вы'),
-        body: m.body,
-        createdAt: m.createdAt ?? null,
-      }
-    }),
-  ]
+  // Переписка — по канону (lib/threadMessages.ts): голова (вопрос) + реплики,
+  // подпись автора — по правилу имён (lib/authorName.ts).
+  //
+  // Раньше переписку собирал сам экран, и подпись автора считалась здесь своей
+  // строкой: по роли у ответа тренера, по наличию имени у имени родителя. Имя у
+  // родителя бывает пустым (у users.name нет обязательности), и тогда подпись
+  // становилась ПУСТОЙ. Канон имён такой случай уже трактует однозначно: имени
+  // нет — значит подпись места.
+  const messages: ThreadMessage[] = threadMessages({
+    head: { body: question.body, createdAt: question.createdAt ?? null },
+    parentName: user.name,
+    parentFallback: 'Вы',
+    coachFallback: 'Тренер',
+    replies: replies.docs.map((m) => ({
+      id: m.id,
+      author: m.author,
+      authorRole: m.authorRole,
+      body: m.body,
+      createdAt: m.createdAt ?? null,
+    })),
+  })
 
   return (
     <AppShell title="Переписка с тренером" back={{ href: '/parent/ask' }} tabs={PARENT_TABS} active="ask">
