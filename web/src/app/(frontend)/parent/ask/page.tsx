@@ -6,6 +6,7 @@ import { getPayload } from 'payload'
 import React from 'react'
 
 import { isParent, isPending } from '@/access/roles'
+import { ownChildren } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 
@@ -26,15 +27,9 @@ const ParentAskPage = async () => {
   // (аудит #057 (c); раньше гейт стоял только на /parent).
   await requireConsentPage(payload, user)
 
-  const myPlayers = await payload.find({
-    collection: 'players',
-    where: { parent: { equals: user.id } },
-    depth: 0,
-    limit: 200,
-    pagination: false,
-    overrideAccess: true,
-  })
-  const myGroupIds = [...new Set(myPlayers.docs.map((p) => relId(p.group)).filter((v): v is number => v != null))]
+  // Правило «чьи это дети» — канон (lib/ownChildren.ts).
+  const myPlayers = await ownChildren(payload, user.id, { limit: 200 })
+  const myGroupIds = [...new Set(myPlayers.map((p) => relId(p.group)).filter((v): v is number => v != null))]
   const myGroups = myGroupIds.length
     ? (
         await payload.find({

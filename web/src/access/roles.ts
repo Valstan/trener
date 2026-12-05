@@ -1,6 +1,7 @@
 import type { FieldAccess, Payload } from 'payload'
 
 import { relId } from '@/lib/relId'
+import { childOwnRecord, ownChildren } from '@/lib/ownChildren'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Роли и скоупинг доступа (#015 — day-1, серверный write-authz = клиентский edit-gate).
@@ -280,19 +281,13 @@ export const staffScope = async (
 }
 
 // ID групп, где у данного родителя есть ребёнок.
+// Правило «чьи это дети» — канон (lib/ownChildren.ts).
 export const parentGroupIds = async (
   req: PayloadLike,
   userId: string | number,
 ): Promise<(string | number)[]> => {
-  const res = await req.payload.find({
-    collection: 'players',
-    where: { parent: { equals: userId } },
-    depth: 0,
-    limit: 1000,
-    pagination: false,
-    overrideAccess: true,
-  })
-  const ids = res.docs
+  const children = await ownChildren(req.payload, userId, { limit: 1000 })
+  const ids = children
     .map((doc) => relId(doc.group))
     .filter((g): g is number => g != null)
   return Array.from(new Set(ids))
@@ -300,20 +295,13 @@ export const parentGroupIds = async (
 
 // Текущая группа ребёнка берётся через player.account. При переводе тренером
 // меняется player.group — старый скоуп исчезает на следующем запросе автоматически.
+// Правило «своя запись ребёнка» — канон (lib/ownChildren.ts).
 export const childGroupIds = async (
   req: PayloadLike,
   userId: string | number,
 ): Promise<(string | number)[]> => {
-  const res = await req.payload.find({
-    collection: 'players',
-    where: { account: { equals: userId } },
-    depth: 0,
-    limit: 1,
-    pagination: false,
-    overrideAccess: true,
-  })
-  const group = res.docs[0]?.group
-  const id = relId(group)
+  const own = await childOwnRecord(req.payload, userId)
+  const id = relId(own?.group)
   return id != null ? [id] : []
 }
 

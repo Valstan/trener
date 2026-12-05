@@ -7,6 +7,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { isParent } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
 import { MAX_QUESTION_BODY, clientTextBadInput, parseClientText } from '@/lib/clientText'
+import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
@@ -45,9 +46,10 @@ export const POST = async (req: Request): Promise<Response> => {
     }
 
     // Владение: у родителя есть ребёнок в этой группе.
+    // Правило «чьи это дети» — канон (lib/ownChildren.ts).
     const owned = await payload.find({
       collection: 'players',
-      where: { and: [{ parent: { equals: user.id } }, { group: { equals: groupId } }] },
+      where: { and: [ownChildrenWhere(user.id), { group: { equals: groupId } }] },
       limit: 1,
       depth: 0,
       pagination: false,

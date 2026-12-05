@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import { isParent } from '@/access/roles'
 import { parseDateParam, parseIdParam } from '@/lib/clientInput'
 import { MAX_PLAYER_NAME, clientTextBadInput, parseClientText } from '@/lib/clientText'
+import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -45,7 +46,8 @@ export const POST = async (req: Request): Promise<Response> => {
 
   const owned = await payload.find({
     collection: 'players',
-    where: { and: [{ id: { equals: playerId } }, { parent: { equals: user.id } }] },
+    // Правило «чьи это дети» — канон (lib/ownChildren.ts): «это МОЙ ребёнок».
+    where: { and: [ownChildrenWhere(user.id), { id: { equals: playerId } }] },
     depth: 0,
     limit: 1,
     overrideAccess: true,

@@ -14,8 +14,9 @@
 > правилах проекта ([`../AGENTS.md`](../AGENTS.md) §«Система мозга проекта») и
 > раскрыто в §8 ниже.
 
-**Актуализировано:** 2026-12-04 · **Проверял:** координатор (правка по промту КАРМАНА
-#424: §4.2 лестница `staffScope`, §4.4 `paymentBranch.ts`, §5 связи; §9 — маршрут
+**Актуализировано:** 2026-12-05 · **Проверял:** координатор (правка по промту КАРМАНА
+#1273: §4.2 — правило «чьи это дети — одно», §4.4 — `ownChildren.ts`; правка по промту
+КАРМАНА #424: §4.2 лестница `staffScope`, §4.4 `paymentBranch.ts`, §5 связи; §9 — маршрут
 чтения, без изменений; правка по промту КАРМАНА #523: §4.2 — мелкие каноны
 `serverBase`/`emailAddress`/`formatDate`, §4.4 — новые модули; правка по промту
 КАРМАНА #548: §4.2 — правила «окончание позже начала» и «филиал ребёнка», §4.3 —
@@ -231,6 +232,27 @@ branch-admin, «Не удалось создать чат.» тренеру). Д
 `branchChildrenIds` — плоский список id для коллекций, привязанных к ребёнку), и
 читают его все четверо; гейт `lib/branchChildren.gates.test.ts` краснеет на возврат
 копии.
+
+Правило **«чьи это дети — одно»** (промт КАРМАНА #1273): ось «родитель/ребёнок по
+отношениям» — это ДВА условия на одном поле `players`: «дети РОДИТЕЛЯ»
+(`players.parent` = родитель) и «своя запись РЕБЁНКА» (`players.account` = аккаунт
+ребёнка; поле — `unique`, строка максимум одна). Правило было написано в
+**ШЕСТНАДИЦАТИ** местах — каждый со своим лимитом (1 / 100 / 200 / 1000 / без
+предела), своей формой (Where / плоский список id / счётчик) и своим флагом
+`pagination` (четыре копии оставили его по умолчанию — лишний COUNT-запрос на каждом
+вызове): `access/roles.ts` (`parentGroupIds`, `childGroupIds`), `collections/Players.ts`,
+`collections/Subscriptions.ts`, `lib/paymentBranch.ts`, `lib/consentGate.ts`,
+`app/(frontend)/parent/{page,schedule/page,ask/page,payments/page}`,
+`app/(frontend)/parent/question/route.ts`, `app/(frontend)/account/{page,
+child-request/respond/route,child-account/route}`,
+`app/(frontend)/auth/consent/route.ts`, `app/(frontend)/onboarding/consent/page.tsx`,
+`app/(frontend)/coach/payment-chats/[id]/page.tsx`,
+`web/src/scripts/export-data-subject.ts`. Расхождение предела — тихий отказ: «мои дети» в
+одном месте могли означать первые 100, а в другом — все. Теперь правило одно —
+`lib/ownChildren.ts` (`ownChildrenWhere` / `childAccountWhere` — форма Where,
+`ownChildren` — строки, `countOwnChildren` — счётчик, `childOwnRecord` — своя запись
+ребёнка); **лимит и глубина задаёт вызывающий** (у каждого места своя задача, единый
+предел изменил бы поведение). Гейт на возврат копии — `web/src/lib/ownChildren.gates.test.ts`.
 
 Правило **«граница записи оплаты — fail-closed»** (промт КАРМАНА #891): хук
 `hooks/stampSubscription.ts` держит ЕДИНСТВЕННУЮ границу «оплату можно записать
@@ -720,6 +742,7 @@ Referer — ровно та утечка, которую аудит #057 (век
 | `authorName.ts` | канон «как зовут автора»: имя для НЕИЗМЕНЯЕМОГО сообщения (снимок `authorName`) — имя пользователя как есть, без имени — надпись места, результат обрезан по границе снимка (`authorNameOf`); и имя, которое пишется в `users.name` из внешнего профиля (`storedUserName`) |
 | `values.ts` | канон «изменилось ли значение/дата»: сравнение по моменту, «поля не было» — не изменение (`valueChanged`, `dateChanged`) |
 | `groupChildren.ts` | канон «дети групп и их контакты»: чтение детей групп и разбор связей `parent`/`account` (`groupChildren`, `parentIdsOfGroups`) |
+| `ownChildren.ts` | канон «чьи это дети» (ось «родитель/ребёнок по отношениям»): дети родителя (`ownChildrenWhere` — Where, `ownChildren` — строки, `countOwnChildren` — счётчик) и своя запись ребёнка по его аккаунту (`childAccountWhere` — Where, `childOwnRecord` — строка); лимит и глубину задаёт вызывающий |
 | `branchChildren.ts` | канон «дети филиала»: дети групп филиала + безгрупповые дети филиала — Where по коллекции «players» (`branchChildrenWhere`) и плоский список id для коллекций, привязанных к ребёнку (`branchChildrenIds`) |
 | `matches.ts` | матчи и валидация гола (группа матча); канон «счёт матча и авторы гола» (`parseMatchScore`, `parseScorerGoals`, `parseMatchScorers`, `validateScorePair` — «счёт вводится целиком»; границы `MAX_MATCH_SCORE` / `MIN_SCORER_GOALS` / `MAX_SCORER_GOALS` — их читают и коллекция `matches`, и клиентские формы) |
 | `playerDedup.ts`, `registrationFlow.ts` | дедупликация ребёнка при подтверждении заявки |

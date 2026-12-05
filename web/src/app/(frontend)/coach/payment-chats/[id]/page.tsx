@@ -6,6 +6,7 @@ import { getPayload } from 'payload'
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
 import { feeForGroup } from '@/lib/fee'
+import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { AppShell, staffTabs } from '../../../components/AppShell'
 import { PaymentMessageForm } from '../../../components/PaymentMessageForm'
@@ -30,7 +31,8 @@ const Page = async ({ params }: { params: Promise<{ id: string }> }) => {
   const thread = await payload.findByID({ collection: 'payment-threads', id, depth: 1, user, overrideAccess: false, disableErrors: true })
   if (!thread) notFound()
   const [children, messages] = await Promise.all([
-    payload.find({ collection: 'players', where: { parent: { equals: relId(thread.parent) } }, depth: 1, limit: 100, overrideAccess: true }),
+    // Правило «чьи это дети» — канон (lib/ownChildren.ts): дети родителя, чей это диалог.
+    payload.find({ collection: 'players', where: ownChildrenWhere(relId(thread.parent)), depth: 1, limit: 100, overrideAccess: true }),
     payload.find({ collection: 'payment-messages', where: { thread: { equals: id } }, sort: 'createdAt', depth: 0, limit: 5000, user, overrideAccess: false }),
   ])
   const subscriptions = await payload.find({ collection: 'subscriptions', where: { player: { in: children.docs.map((child) => child.id) } }, sort: '-paidUntil', depth: 0, limit: 1000, overrideAccess: true })

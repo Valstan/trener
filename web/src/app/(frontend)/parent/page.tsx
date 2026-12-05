@@ -8,6 +8,7 @@ import type { Player, Rsvp, TrainingSession } from '@/payload-types'
 import { isParent, isPending } from '@/access/roles'
 import { requireConsentPage } from '@/lib/consentGate'
 import { describeChange } from '@/lib/notifications/describe'
+import { countOwnChildren } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { rsvpKey } from '@/lib/rsvp'
 
@@ -35,11 +36,8 @@ const ParentPage = async () => {
 
   // Есть ли вообще привязанные дети — для честного пустого состояния ниже
   // (раньше родителю без детей показывали «Изменений нет — всё подтверждено»).
-  const myChildren = await payload.count({
-    collection: 'players',
-    where: { parent: { equals: user.id } },
-    overrideAccess: true,
-  })
+  // Правило «чьи это дети» — канон (lib/ownChildren.ts).
+  const myChildrenCount = await countOwnChildren(payload, user.id)
 
   const notifs = await payload.find({
     collection: 'notifications',
@@ -128,7 +126,7 @@ const ParentPage = async () => {
         Отметьте «Вижу», чтобы тренер знал, что вы в курсе.
       </p>
       {/* Призыв включить пуш теперь в AppShell (для всех ролей); полный статус — в «Аккаунте». */}
-      {myChildren.totalDocs === 0 ? (
+      {myChildrenCount === 0 ? (
         <div className="empty-state">
           <span className="ic" aria-hidden>
             👶

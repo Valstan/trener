@@ -13,6 +13,7 @@ import {
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { stampSubscription } from '../hooks/stampSubscription'
 import { branchChildrenIds } from '../lib/branchChildren'
+import { ownChildren } from '../lib/ownChildren'
 import { MAX_PAYMENT_AMOUNT, paidRangeValid } from '../lib/paymentInput'
 
 // Абонемент ребёнка (M8, видение v2 §3.4): запись «оплачено с/по + сумма».
@@ -54,15 +55,10 @@ export const readSubscriptions: Access = async ({ req }) => {
   }
   if (isParent(user)) {
     // Родитель — абонементы СВОИХ детей (плоский список id, G90-safe).
-    const own = await req.payload.find({
-      collection: 'players',
-      where: { parent: { equals: user.id } },
-      depth: 0,
-      limit: 100,
-      pagination: false,
-      overrideAccess: true,
-    })
-    const ids = own.docs.map((p) => p.id)
+    // Правило «чьи это дети» — канон (lib/ownChildren.ts). Раньше условие было
+    // написано здесь своей копией.
+    const own = await ownChildren(req.payload, user.id, { limit: 100 })
+    const ids = own.map((p) => p.id)
     if (!ids.length) return false
     const where: Where = { player: { in: ids } }
     return where
