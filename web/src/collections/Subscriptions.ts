@@ -5,7 +5,6 @@ import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import {
   adminBranchId,
-  branchGroupIds,
   isCoach,
   isFullOwner,
   isParent,
@@ -13,9 +12,9 @@ import {
 import { serverStampedField } from '../access/serverStampedField'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { stampSubscription } from '../hooks/stampSubscription'
-import { branchChildrenIds } from '../lib/branchChildren'
 import { ownChildren } from '../lib/ownChildren'
 import { MAX_PAYMENT_AMOUNT, paidRangeValid } from '../lib/paymentInput'
+import { branchSubscriptionScope } from '../lib/subscriptionScope'
 
 // Абонемент ребёнка (M8, видение v2 §3.4): запись «оплачено с/по + сумма».
 // Журнальная модель: продление = НОВАЯ запись (историю оплат не переписываем),
@@ -28,8 +27,10 @@ import { MAX_PAYMENT_AMOUNT, paidRangeValid } from '../lib/paymentInput'
 // решение 2026-07-26) и админ филиала; тренер оплату не видит; родитель — своих.
 // 152-ФЗ: только ребёнок+период+сумма, никаких платёжных данных родителя.
 
-// Правило «дети филиала» (группы филиала + безгрупповые дети филиала) — канон
-// (lib/branchChildren.ts); здесь берём его плоский список id.
+// Правило «какие абонементы видит админ филиала» — канон
+// (lib/subscriptionScope.ts): дети филиала (канон «дети филиала»,
+// lib/branchChildren.ts) ИЛИ денорм «филиал на момент оплаты». Читают его оба
+// доступа коллекции — чтение и запись, чтобы скоупы не расходились.
 
 export const readSubscriptions: Access = async ({ req }) => {
   const { user } = req
@@ -37,22 +38,16 @@ export const readSubscriptions: Access = async ({ req }) => {
   if (isFullOwner(user)) return true
   const branch = adminBranchId(user)
   if (branch != null) {
-    // Дети моего филиала — по канону. Раньше здесь брались ТОЛЬКО дети ГРУПП
-    // филиала, и безгрупповые дети в скоуп не попадали: админ записывал им оплату
-    // (маршрут /coach/payment и хук stampSubscription это разрешают), а увидеть
-    // запись не мог — на экране «Оплата» ребёнок показывался как «оплата не
-    // отмечена», а платёж не попадал в «Собрано за месяц». Скоуп ЗАПИСИ шире
-    // скоупа ЧТЕНИЯ — это и был дефект.
-    const groupIds = await branchGroupIds(req, branch)
-    const ids = await branchChildrenIds(req.payload, [branch], groupIds)
-    if (!ids.length) return false
-    // Вторая ветка — денорм «филиал на момент оплаты» (его штампует
-    // stampSubscription): платёж, записанный моим филиалом, остаётся виден
-    // моему филиалу, даже если ребёнка перевели в другую группу (денорм ради
-    // этого и нужен: «перевод ребёнка не переписывает историю выручки
-    // филиалов»). Чужие филиалы сюда не попадают — ветка pinned на свой филиал.
-    const where: Where = { or: [{ player: { in: ids } }, { branch: { equals: branch } }] }
-    return where
+    // Скоуп абонементов филиала — по канону (lib/subscriptionScope.ts): дети
+    // филиала ИЛИ денорм «филиал на момент оплаты».
+    //
+    // Раньше здесь стояло `if (!ids.length) return false`, и та же самая ветка
+    // «филиал на момент оплаты» при этом отбрасывалась целиком: админ филиала, у
+    // которого не осталось ни одного ребёнка (ребёнка перевели в другой филиал),
+    // переставал видеть ВСЕ абонементы своего филиала — включая те, что записал
+    // он сам. Это и был тот самый «записал, но не вижу», ради которого скоупы
+    // чтения и записи в этой коллекции обязаны совпадать.
+    return await branchSubscriptionScope(req, branch)
   }
   if (isParent(user)) {
     // Родитель — абонементы СВОИХ детей (плоский список id, G90-safe).
@@ -76,14 +71,9 @@ const createSubscriptions: Access = async ({ req }) => {
   if (isFullOwner(user)) return true
   const branch = adminBranchId(user)
   if (branch != null) {
-    // Тот же список детей филиала, что и в read — скоуп ЗАПИСИ и скоуп ЧТЕНИЯ
-    // не должны расходиться (иначе «записал, но не вижу»).
-    const groupIds = await branchGroupIds(req, branch)
-    const ids = await branchChildrenIds(req.payload, [branch], groupIds)
-    const where: Where = {
-      or: [...(ids.length ? [{ player: { in: ids } }] : []), { branch: { equals: branch } }],
-    }
-    return where
+    // Тот же скоуп, что и в read (канон lib/subscriptionScope.ts) — скоуп ЗАПИСИ
+    // и скоуп ЧТЕНИЯ не должны расходиться (иначе «записал, но не вижу»).
+    return await branchSubscriptionScope(req, branch)
   }
   return false
 }

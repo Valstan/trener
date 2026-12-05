@@ -63,14 +63,40 @@ describe('readSubscriptions', () => {
     )
   })
 
-  it('админ филиала без детей не видит ничего', async () => {
+  // Регресс на реальный дефект (промт КАРМАНА #1337): у админа филиала, у которого
+  // не осталось ни одного ребёнка (ребёнка перевели в другой филиал), read-скоуп
+  // отдавал `false` — и админ переставал видеть ВСЕ абонементы СВОЕГО филиала,
+  // включая те, что записал он сам. Причина — расхождение копий одного правила:
+  // в ЗАПИСИ ветка «филиал на момент оплаты» оставалась, в ЧТЕНИИ отбрасывалась.
+  // Теперь правило одно (lib/subscriptionScope.ts), и оба доступа читают его.
+  it('админ филиала без детей видит только платежи, привязанные к его филиалу', async () => {
     const find = vi.fn(async ({ collection }: { collection: string }) =>
       collection === 'groups' ? { docs: [] } : { docs: [] },
     )
     const result = await readSubscriptions({
       req: { user: { id: 4, roles: ['admin'], branch: 3 }, payload: { find } },
     } as never)
-    expect(result).toBe(false)
+    // Чужих записей это не открывает: ветка денорма привязана к СВОЕМУ филиалу.
+    expect(result).toEqual({ or: [{ branch: { equals: 3 } }] })
+  })
+
+  // Скоупы чтения и записи обязаны совпадать: расхождение — это «записал, но не
+  // вижу» (та же коллекция так и говорит в комментарии к createSubscriptions).
+  it('read-скоуп и write-скоуп админа филиала совпадают', async () => {
+    const find = vi.fn(async ({ collection }: { collection: string }) =>
+      collection === 'groups' ? { docs: [{ id: 10 }] } : { docs: [{ id: 20 }] },
+    )
+    const req = { user: { id: 4, roles: ['admin'], branch: 3 }, payload: { find } }
+
+    const read = await readSubscriptions({ req } as never)
+    const createAccess = Subscriptions.access?.create
+    if (!createAccess) throw new Error('у коллекции subscriptions нет доступа create')
+    const create = await (createAccess as (args: { req: unknown }) => Promise<unknown>)({ req })
+
+    expect(read).toEqual(create)
+    expect(read).toEqual({
+      or: [{ player: { in: [20] } }, { branch: { equals: 3 } }],
+    })
   })
 })
 

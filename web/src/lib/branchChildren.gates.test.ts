@@ -16,6 +16,10 @@ import { describe, expect, it } from 'vitest'
 // месяц». Запись есть, денег в итоге нет, и по журналу это не выглядит как
 // ошибка.
 //
+// Позже (промт КАРМАНА #1337) коллекция «subscriptions» перестала читать это
+// правило напрямую: у неё появился свой канон скоупа абонементов
+// (lib/subscriptionScope.ts), и «дети филиала» читает уже ОН.
+//
 // Приёмка мутационная: вернуть в любое из мест СВОЮ копию правила (форма
 // «безгрупповой ребёнок» — `group: { exists: false }` рядом с `branch`) — этот
 // тест обязан покраснеть.
@@ -27,7 +31,7 @@ const CANON = 'lib/branchChildren.ts'
 /** Места, которые ДОЛЖНЫ читать правило из канона. */
 const CONSUMERS = [
   'collections/Players.ts',
-  'collections/Subscriptions.ts',
+  'lib/subscriptionScope.ts',
   'app/(frontend)/coach/payment/route.ts',
   'app/(frontend)/coach/payments/page.tsx',
 ]
