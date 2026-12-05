@@ -1,6 +1,7 @@
 import type { Access, CollectionConfig, Where } from 'payload'
 
 import { adminBranchId, isFullOwner, isParent } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { cleanupPaymentThread } from '../hooks/cleanupPaymentThread'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutPaymentMessage } from '../hooks/fanOutPaymentMessage'
@@ -76,7 +77,7 @@ export const PaymentThreads: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     { name: 'parent', type: 'relationship', relationTo: 'users', required: true, index: true },
     { name: 'branch', type: 'relationship', relationTo: 'branches', index: true },
@@ -106,7 +107,7 @@ export const PaymentMessages: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     { name: 'thread', type: 'relationship', relationTo: 'payment-threads', required: true, index: true },
     { name: 'author', type: 'relationship', relationTo: 'users' },

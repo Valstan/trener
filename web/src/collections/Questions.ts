@@ -4,6 +4,7 @@ import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { adminOnly } from '../access/adminOnly'
 import { collectionReadScope } from '../access/readScope'
+import { serverStampedField } from '../access/serverStampedField'
 import { cleanupQuestionRelations } from '../hooks/cleanupQuestionRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutQuestion } from '../hooks/fanOutQuestion'
@@ -63,7 +64,7 @@ export const Questions: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     {
       name: 'parent',

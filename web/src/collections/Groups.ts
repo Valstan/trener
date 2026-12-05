@@ -10,6 +10,7 @@ import {
   isParent,
   parentGroupIds,
 } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { relId } from '../lib/relId'
 
@@ -115,7 +116,7 @@ export const Groups: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     {
       name: 'name',

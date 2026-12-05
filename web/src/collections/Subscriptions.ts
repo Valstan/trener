@@ -10,6 +10,7 @@ import {
   isFullOwner,
   isParent,
 } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { stampSubscription } from '../hooks/stampSubscription'
 import { branchChildrenIds } from '../lib/branchChildren'
@@ -127,7 +128,7 @@ export const Subscriptions: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     {
       name: 'player',
@@ -189,20 +190,33 @@ export const Subscriptions: CollectionConfig = {
     {
       // Денорм филиала НА МОМЕНТ записи (штампует stampSubscription): перевод
       // ребёнка между группами (#111) не переписывает историю выручки филиалов.
+      //
+      // ⚠️ Запись закрыта (канон «поле-штамп ставит сервер»,
+      // access/serverStampedField.ts): write-защиты не было, и `POST
+      // /api/subscriptions` с присланным `branch` проходил — а по этому полю
+      // read-скоуп админа филиала отдаёт запись («{ branch: { equals: branch } }»),
+      // то есть платёж чужого филиала приписывался своему.
       name: 'branch',
       type: 'relationship',
       label: 'Филиал (на момент оплаты)',
       relationTo: 'branches',
       index: true,
+      access: { create: serverStampedField, update: serverStampedField },
       admin: { readOnly: true, position: 'sidebar' },
     },
     {
       // Кто отметил оплату (штампует stampSubscription из req.user).
+      //
+      // ⚠️ Запись закрыта (канон «поле-штамп ставит сервер»): поле появилось
+      // именно затем, чтобы владелец мог ответить «кто и когда отметил эту
+      // оплату», а без write-защиты журнал называл того, кто прислал значение
+      // в теле запроса.
       name: 'recordedBy',
       type: 'relationship',
       label: 'Кто записал',
       relationTo: 'users',
       index: true,
+      access: { create: serverStampedField, update: serverStampedField },
       admin: { readOnly: true, position: 'sidebar' },
     },
   ],

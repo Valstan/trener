@@ -6,6 +6,7 @@ import { denyParentWithoutConsent } from '@/lib/consentGate'
 import { adminOrCoachOwnGroup, createInOwnGroup } from '../access/byGroup'
 import { collectionReadScope } from '../access/readScope'
 import { adminOrStaffField } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { cleanupSessionRelations } from '../hooks/cleanupSessionRelations'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutScheduleChange } from '../hooks/fanOutScheduleChange'
@@ -66,7 +67,7 @@ export const TrainingSessions: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     {
       // Аудит #057 (вектор b): `PATCH /api/training-sessions/:id {"group": <чужая>}`
@@ -138,11 +139,22 @@ export const TrainingSessions: CollectionConfig = {
     // сработал только на значимую правку (granularity-гард, kickoff §6) и чтобы
     // показать родителю «перенос с X на Y». read field-locked на staff — родителю
     // diff отдаёт inbox-эндпоинт (PR6) уже готовым текстом (152-ФЗ: минимизация).
+    //
+    // ⚠️ И ЗАПИСЬ ТОЖЕ ЗАКРЫТА (канон «поле-штамп ставит сервер»,
+    // access/serverStampedField.ts): write-защиты у этих полей не было, и
+    // `PATCH /api/training-sessions/:id {"changedAt": "<любое>"}` тренером своей
+    // группы писал метку волны, которую считает сервер. Coverage сверяет
+    // уведомления с `session.changedAt` ⇒ сдвинутая метка обнуляла «приняли N
+    // из M», а prev* («было → стало») подделывалась тем же PATCH'ем.
     {
       name: 'changedFields',
       type: 'json',
       label: 'Изменённые поля',
-      access: { read: adminOrStaffField },
+      access: {
+        read: adminOrStaffField,
+        create: serverStampedField,
+        update: serverStampedField,
+      },
       admin: {
         readOnly: true,
         position: 'sidebar',
@@ -154,7 +166,11 @@ export const TrainingSessions: CollectionConfig = {
       type: 'date',
       label: 'Изменено в (волна)',
       index: true,
-      access: { read: adminOrStaffField },
+      access: {
+        read: adminOrStaffField,
+        create: serverStampedField,
+        update: serverStampedField,
+      },
       admin: {
         readOnly: true,
         position: 'sidebar',
@@ -165,14 +181,22 @@ export const TrainingSessions: CollectionConfig = {
       name: 'prevStartDate',
       type: 'date',
       label: 'Прежнее начало',
-      access: { read: adminOrStaffField },
+      access: {
+        read: adminOrStaffField,
+        create: serverStampedField,
+        update: serverStampedField,
+      },
       admin: { readOnly: true, hidden: true },
     },
     {
       name: 'prevLocation',
       type: 'text',
       label: 'Прежнее место',
-      access: { read: adminOrStaffField },
+      access: {
+        read: adminOrStaffField,
+        create: serverStampedField,
+        update: serverStampedField,
+      },
       admin: { readOnly: true, hidden: true },
     },
     {
@@ -180,11 +204,18 @@ export const TrainingSessions: CollectionConfig = {
       // два прогона — без отметки родитель получал одно и то же напоминание дважды.
       // Одна отметка на сессию: прогон, накрывший сессию, ставит метку и больше
       // её не трогает (см. cron/rsvp-reminders + sessionNeedsReminder).
+      //
+      // Запись закрыта (канон «поле-штамп ставит сервер»): снятая метка = повторные
+      // напоминания, поставленная = напоминание не уйдёт вовсе.
       name: 'rsvpReminderSentAt',
       type: 'date',
       label: 'RSVP-напоминание отправлено',
       index: true,
-      access: { read: adminOrStaffField },
+      access: {
+        read: adminOrStaffField,
+        create: serverStampedField,
+        update: serverStampedField,
+      },
       admin: { readOnly: true, hidden: true },
     },
   ],

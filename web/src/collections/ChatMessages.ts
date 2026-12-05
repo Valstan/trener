@@ -4,6 +4,7 @@ import { denyParentWithoutConsent } from '@/lib/consentGate'
 
 import { readChatScope } from '../access/chatScope'
 import { isFullOwner } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutChatMessage } from '../hooks/fanOutChatMessage'
 
@@ -51,7 +52,7 @@ export const ChatMessages: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     {
       name: 'scope', type: 'select', defaultValue: 'group', index: true,

@@ -14,6 +14,7 @@ import {
   isParent,
   parentGroupIds,
 } from '../access/roles'
+import { serverStampedField } from '../access/serverStampedField'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
 import { fanOutAnnouncement } from '../hooks/fanOutAnnouncement'
 
@@ -139,7 +140,7 @@ export const Announcements: CollectionConfig = {
       type: 'checkbox',
       defaultValue: false,
       admin: { hidden: true },
-      access: { create: () => false, update: () => false },
+      access: { create: serverStampedField, update: serverStampedField },
     },
     {
       name: 'author',
@@ -147,7 +148,15 @@ export const Announcements: CollectionConfig = {
       label: 'Автор',
       relationTo: 'users',
       // Автор = текущий пользователь на создании (тренер). Не из клиента.
+      //
+      // ⚠️ Запись закрыта (канон «поле-штамп ставит сервер»,
+      // access/serverStampedField.ts): write-защиты не было, и `POST
+      // /api/announcements` с присланным `author` проходил — объявление
+      // подписывалось чужим человеком. Значение по умолчанию (текущий
+      // пользователь) и серверные пути (маршрут /coach/announcement, сид) — как
+      // было: они и так ставят автора сами.
       defaultValue: ({ req }) => req?.user?.id,
+      access: { create: serverStampedField, update: serverStampedField },
       admin: { readOnly: true, position: 'sidebar' },
       filterOptions: () => ({ roles: { in: ['owner', 'admin', 'coach'] } }),
     },

@@ -83,8 +83,13 @@ describe('#057 вектор b: mass assignment через REST закрыт', ()
     expect(idx).toBeGreaterThan(-1)
     // Окно до следующего name: — комментарий между полем и access длинный.
     const block = code.slice(idx, code.indexOf("name: '", idx + 10))
-    expect(block).toMatch(/access:\s*\{\s*create:\s*\(\)\s*=>\s*false/)
-    expect(block).toMatch(/update:\s*\(\)\s*=>\s*false/)
+    // ФОРМА правила изменилась (05.12, промт КАРМАНА #1310): «поле ставит сервер»
+    // сведено к канону `serverStampedField` (access/serverStampedField.ts), и
+    // прежний литерал `() => false` стоял здесь своей копией. Инвариант прежний —
+    // запись закрыта, — и гейт проверяет его через канон, а не через форму
+    // копии (как с секретом крона выше).
+    expect(block).toMatch(/access:\s*\{\s*create:\s*serverStampedField/)
+    expect(block).toMatch(/update:\s*serverStampedField/)
   })
 
   it('Matches.create скоуплен по запрошенной группе (Г211 не применяется к create)', () => {
