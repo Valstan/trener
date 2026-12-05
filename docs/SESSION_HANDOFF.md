@@ -11,11 +11,11 @@
 **Status:** ✅ Промт КАРМАНА #1337 выполнен — «скоуп абонементов филиала — одно правило
 для чтения и записи»: канон `lib/subscriptionScope.ts` + гейт; тестов **1335** (+11).
 **Updated:** 2026-12-05, PC79
-**Branch:** ветка `refactor/subscription-scope-canon` (PR открыт по ней; `main` @ `b0ad8f5`)
+**Branch:** ветка `refactor/subscription-scope-canon` (PR #322; `main` @ `b0ad8f5`)
 
 ## Текущая нитка
 
-Закрыта 05.12: PR открыт по ветке `refactor/subscription-scope-canon`. Класс дефекта —
+Закрыта 05.12: PR #322 (ветка `refactor/subscription-scope-canon`). Класс дефекта —
 **две копии одного правила в одной коллекции**: read- и create-доступы `subscriptions`
 считали «какие абонементы видит админ филиала» каждый по-своему. В ЗАПИСИ ветка «денорм
 «филиал на момент оплаты» (`subscriptions.branch`)» оставалась, а в ЧТЕНИИ
