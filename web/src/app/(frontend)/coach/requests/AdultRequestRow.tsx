@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { serverChoice } from '@/lib/clientSnapshot'
+
 // Решение по взрослой заявке: роль берётся из requestedRole (владелец её не меняет),
 // филиал выбирает владелец. Отклонение удаляет applicant-аккаунт (подтверждение).
 const ROLE_LABEL: Record<string, string> = { parent: 'родитель', coach: 'тренер' }
@@ -15,7 +17,10 @@ export const AdultRequestRow = ({
   branches: { id: number; name: string }[]
 }) => {
   const router = useRouter()
-  const [branchId, setBranchId] = useState(branches[0]?.id ?? -1)
+  // Филиал заявки — по канону (lib/clientSnapshot.ts): значение по умолчанию приходит
+  // с сервера и следует за ним (список филиалов меняется при смене контекста).
+  const [chosenBranchId, setChosenBranchId] = useState<number | null>(null)
+  const branchId = serverChoice(chosenBranchId, branches) ?? -1
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -45,7 +50,7 @@ export const AdultRequestRow = ({
       </div>
       <span className="muted small">{request.email}</span>
       <div className="row" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
-        <select className="select" value={branchId} onChange={(e) => setBranchId(Number(e.target.value))}>
+        <select className="select" value={branchId} onChange={(e) => setChosenBranchId(Number(e.target.value))}>
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}

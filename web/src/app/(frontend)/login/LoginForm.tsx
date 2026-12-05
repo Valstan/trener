@@ -10,7 +10,11 @@ import React, { useState } from 'react'
 type Mode = 'link' | 'password' | 'register'
 
 export const LoginForm = ({ initialMode = 'link' }: { initialMode?: Mode }) => {
-  const [mode, setMode] = useState<Mode>(initialMode)
+  // Режим — по канону (lib/clientSnapshot.ts): значение по умолчанию приходит с
+  // сервера (?mode=register с лендинга), а состояние хранит только ВЫБОР
+  // пользователя. Раньше режим копировался в состояние на первом рендере.
+  const [chosenMode, setChosenMode] = useState<Mode | null>(null)
+  const mode = chosenMode ?? initialMode
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [sent, setSent] = useState(false)
@@ -125,14 +129,14 @@ export const LoginForm = ({ initialMode = 'link' }: { initialMode?: Mode }) => {
         type="button"
         className="btn btn-ghost btn-block"
         onClick={() => {
-          setMode(mode === 'link' ? 'password' : 'link')
+          setChosenMode(mode === 'link' ? 'password' : 'link')
           setError('')
         }}
       >
         {mode === 'link' ? 'Войти по паролю' : 'Войти по ссылке на email'}
       </button>
-      {mode !== 'register' && <button type="button" className="btn btn-ghost btn-block" onClick={() => { setMode('register'); setError('') }}>Создать новый аккаунт</button>}
-      {mode === 'register' && <button type="button" className="btn btn-ghost btn-block" onClick={() => setMode('link')}>У меня уже есть аккаунт</button>}
+      {mode !== 'register' && <button type="button" className="btn btn-ghost btn-block" onClick={() => { setChosenMode('register'); setError('') }}>Создать новый аккаунт</button>}
+      {mode === 'register' && <button type="button" className="btn btn-ghost btn-block" onClick={() => setChosenMode('link')}>У меня уже есть аккаунт</button>}
     </form>
   )
 }

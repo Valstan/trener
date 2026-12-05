@@ -3,6 +3,7 @@
 import React, { useState } from 'react'
 
 import { RsvpResponse, submitRsvp } from '@/lib/rsvp'
+import { applyByKey, dropOverride, patchOverride } from '@/lib/clientSnapshot'
 
 // Кнопки «Придём / Не придём» по каждому ребёнку на карточке тренировки.
 // Тот же POST /parent/rsvp, что в карточке уведомления (ParentInbox) — upsert по
@@ -21,18 +22,24 @@ export const RsvpButtons = ({
   sessionId: number
   childRows: ChildRow[]
 }) => {
-  const [rows, setRows] = useState(childRows)
+  // Строки — СЕРВЕРНЫЕ (пропс); состояние хранит только оптимистичный ответ.
+  // Раньше строки копировались в состояние и не перечитывались при
+  // router.refresh(): ответы родителя по другим тренировкам на экране не
+  // появлялись, а список детей оставался прежним.
+  const [overrides, setOverrides] = useState<Record<number, Partial<ChildRow>>>({})
   const [error, setError] = useState(false)
 
+  const rows = applyByKey(childRows, overrides, (r) => r.id)
+
   const setRsvp = async (playerId: number, response: RsvpResponse) => {
-    const prev = rows
-    setRows((rs) => rs.map((r) => (r.id === playerId ? { ...r, rsvp: response } : r)))
+    setOverrides((prev) => patchOverride(prev, playerId, { rsvp: response }))
     setError(false)
     // Ответ сервера смотрим: отказ (400/403/404/500 или сеть) — откатываем
     // оптимистичное состояние и просим повторить. Иначе родитель видел бы
-    // «Придём» там, где записи нет.
+    // «Придём» там, где записи нет. Откат возвращает СЕРВЕРНОЕ значение —
+    // прежнего ответа в базе тоже нет.
     if (!(await submitRsvp(sessionId, playerId, response))) {
-      setRows(prev)
+      setOverrides((prev) => dropOverride(prev, playerId))
       setError(true)
     }
   }

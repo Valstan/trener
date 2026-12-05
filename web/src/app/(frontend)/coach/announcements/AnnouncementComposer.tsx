@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { MAX_ANNOUNCEMENT_BODY, MAX_ANNOUNCEMENT_TITLE } from '@/lib/clientText'
+import { serverChoice } from '@/lib/clientSnapshot'
 
 type GroupOption = { id: number; name: string }
 type BranchOption = { id: number; name: string }
@@ -26,7 +27,12 @@ export const AnnouncementComposer = ({
   const [scope, setScope] = useState<'group' | 'branch' | 'network'>('group')
   const [branchIds, setBranchIds] = useState<number[]>([])
   const [pinned, setPinned] = useState(false)
-  const [groupId, setGroupId] = useState<number>(groups[0]?.id ?? -1)
+  // Выбор группы — по канону (lib/clientSnapshot.ts): значение по умолчанию — из
+  // серверного списка. Раньше выбор жил в состоянии и не перечитывался при
+  // router.refresh(): после смены контекста филиала объявление уходило в группу
+  // ПРЕЖНЕГО филиала (с пушем — то есть родителям чужого филиала).
+  const [chosenGroupId, setChosenGroupId] = useState<number | null>(null)
+  const groupId = serverChoice(chosenGroupId, groups) ?? -1
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [triggersPush, setTriggersPush] = useState(false)
@@ -119,7 +125,7 @@ export const AnnouncementComposer = ({
             id="ann-group"
             className="select"
             value={groupId}
-            onChange={(e) => setGroupId(Number(e.target.value))}
+            onChange={(e) => setChosenGroupId(Number(e.target.value))}
           >
             {groups.map((g) => (
               <option key={g.id} value={g.id}>

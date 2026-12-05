@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { MAX_PAYMENT_NOTE } from '@/lib/clientText'
+import { serverChoice } from '@/lib/clientSnapshot'
 
 // Форма записи оплаты (M8): ребёнок + «оплачено по» (+ с, сумма, заметка).
 // Продление = новая запись; таблица ниже показывает актуальное состояние.
@@ -17,13 +18,21 @@ export const PaymentForm = ({
   players: { id: number; name: string; fee: number | null }[]
 }) => {
   const router = useRouter()
-  const [playerId, setPlayerId] = useState<number>(players[0]?.id ?? -1)
+  // Ребёнок и сумма — по канону (lib/clientSnapshot.ts): выбор по умолчанию и цена
+  // приходят С СЕРВЕРА и следуют за ним. Раньше и то, и другое жили в состоянии:
+  //   • выбранный ребёнок замерзал на первом рендере — после смены контекста
+  //     филиала (router.refresh()) форма показывала ребёнка нового филиала, а
+  //     отправляла ребёнка ПРЕЖНЕГО ⇒ запись оплаты попадала в чужой филиал
+  //     (для владельца сети серверный гейт это не останавливает);
+  //   • сумма бралась из цены ПЕРВОГО ребёнка списка, а не выбранного.
+  const [chosenPlayerId, setChosenPlayerId] = useState<number | null>(null)
+  const playerId = serverChoice(chosenPlayerId, players) ?? -1
+  const feeOf = (id: number): number | null => players.find((p) => p.id === id)?.fee ?? null
+  // Ручная правка суммы (null — сумма не задана, берётся цена выбранного ребёнка).
+  const [amountEdit, setAmountEdit] = useState<string | null>(null)
+  const amount = amountEdit ?? (feeOf(playerId) != null ? String(feeOf(playerId)) : '')
   const [paidFrom, setPaidFrom] = useState('')
   const [paidUntil, setPaidUntil] = useState('')
-  const [amount, setAmount] = useState(() => {
-    const first = players[0]
-    return first?.fee != null ? String(first.fee) : ''
-  })
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -54,10 +63,9 @@ export const PaymentForm = ({
         const name = players.find((p) => p.id === playerId)?.name ?? 'ребёнок'
         setPaidFrom('')
         setPaidUntil('')
-        setAmount(() => {
-          const fee = players.find((p) => p.id === playerId)?.fee
-          return fee != null ? String(fee) : ''
-        })
+        // Сумма возвращается к цене выбранного ребёнка (как было) — но теперь она
+        // СЛЕДУЕТ за серверной ценой, а не хранит её копию.
+        setAmountEdit(null)
         setNote('')
         // Подтверждение НЕ исчезает по таймеру: «мигнуло и пропало» не отвечает
         // на вопрос «я точно записал Иванова или отвлёкся?».
@@ -83,14 +91,12 @@ export const PaymentForm = ({
           value={playerId}
           onChange={(e) => {
             const id = Number(e.target.value)
-            setPlayerId(id)
+            setChosenPlayerId(id)
             // Смена ребёнка подставляет цену ЕГО группы, но не затирает сумму,
             // которую администратор уже поправил руками.
-            const fee = players.find((p) => p.id === id)?.fee
-            const prevFee = players.find((p) => p.id === playerId)?.fee
-            if (amount === '' || amount === String(prevFee ?? '')) {
-              setAmount(fee != null ? String(fee) : '')
-            }
+            const prevFee = feeOf(playerId)
+            const shown = amountEdit ?? (prevFee != null ? String(prevFee) : '')
+            if (shown === '' || shown === String(prevFee ?? '')) setAmountEdit(null)
           }}
         >
           {players.map((p) => (
@@ -117,7 +123,7 @@ export const PaymentForm = ({
           min={0}
           placeholder="например, 2500"
           value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          onChange={(e) => setAmountEdit(e.target.value)}
         />
       </div>
       <input

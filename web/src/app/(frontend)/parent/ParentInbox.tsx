@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from 'react'
 
-import { RsvpResponse, submitRsvp } from '@/lib/rsvp'
+import { RsvpResponse, rsvpKey, submitRsvp } from '@/lib/rsvp'
+import { applyByKey, dropOverride, patchOverride } from '@/lib/clientSnapshot'
 
 type InboxChild = { id: number; name: string; rsvp: RsvpResponse | null }
 
@@ -20,9 +21,20 @@ export type InboxItem = {
 // помечаем delivered→seen (POST /parent/seen, на маунте — не на prefetch). ack
 // оптимистично флипает карточку, не перезагружая страницу.
 export const ParentInbox = ({ items: initial }: { items: InboxItem[] }) => {
-  const [items, setItems] = useState<InboxItem[]>(initial)
+  // Список — СЕРВЕРНЫЙ (пропс); состояние хранит только оптимистичные правки:
+  // отметку «увидел» и ответ по RSVP. Раньше список копировался в состояние, а
+  // состояние при router.refresh() НЕ перечитывается: новые уведомления не
+  // появлялись, а POST /parent/seen помечал «просмотрено» всё, что прислал сервер,
+  // включая то, чего на экране не было.
+  const [statusOverrides, setStatusOverrides] = useState<Record<number, Partial<InboxItem>>>({})
+  const [rsvpOverrides, setRsvpOverrides] = useState<Record<string, Partial<InboxChild>>>({})
   const [pending, setPending] = useState<number | null>(null)
   const [error, setError] = useState('')
+
+  const items = applyByKey(initial, statusOverrides, (i) => i.id).map((item) => ({
+    ...item,
+    children: applyByKey(item.children, rsvpOverrides, (c) => rsvpKey(item.sessionId, c.id)),
+  }))
 
   useEffect(() => {
     if (initial.some((i) => i.status === 'delivered')) {
@@ -43,7 +55,7 @@ export const ParentInbox = ({ items: initial }: { items: InboxItem[] }) => {
       })
       const data = (await res.json()) as { ok?: boolean; reason?: string }
       if (res.ok && data.ok) {
-        setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: 'acked' } : i)))
+        setStatusOverrides((prev) => patchOverride(prev, id, { status: 'acked' }))
       } else if (data.reason === 'stale') {
         setError('Это изменение устарело — обновите страницу.')
       } else {
@@ -69,24 +81,15 @@ export const ParentInbox = ({ items: initial }: { items: InboxItem[] }) => {
   // Теперь отказ сервера откатывает выбор и показывает ошибку — ровно как на
   // карточке тренировки (RsvpButtons): одно правило на двух экранах.
   const setRsvp = async (sessionId: number, childId: number, response: RsvpResponse) => {
-    // Прежний ответ по этому ребёнку — чтобы откатить выбор при отказе сервера.
-    const previous =
-      items.find((i) => i.sessionId === sessionId)?.children.find((c) => c.id === childId)?.rsvp ?? null
-    setItems((prev) =>
-      prev.map((i) =>
-        i.sessionId === sessionId
-          ? { ...i, children: i.children.map((c) => (c.id === childId ? { ...c, rsvp: response } : c)) }
-          : i,
-      ),
-    )
+    // Ключ правки — пара «сессия × ребёнок» (канон lib/rsvp.ts): ответ по одному
+    // ребёнку не должен затирать ответ по другому в той же тренировке.
+    const key = rsvpKey(sessionId, childId)
+    setRsvpOverrides((prev) => patchOverride(prev, key, { rsvp: response }))
     if (!(await submitRsvp(sessionId, childId, response))) {
-      setItems((prev) =>
-        prev.map((i) =>
-          i.sessionId === sessionId
-            ? { ...i, children: i.children.map((c) => (c.id === childId ? { ...c, rsvp: previous } : c)) }
-            : i,
-        ),
-      )
+      // Отказ сервера — записи нет: правка снимается, и на экране снова СЕРВЕРНОЕ
+      // значение (раньше откат возвращал предыдущее оптимистичное — то есть
+      // значение, которого в базе тоже не было).
+      setRsvpOverrides((prev) => dropOverride(prev, key))
       setError('Не удалось сохранить ответ — попробуйте ещё раз.')
     }
   }

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { MAX_USER_NAME } from '@/lib/clientText'
+import { serverChoice } from '@/lib/clientSnapshot'
 
 type Option = { id: number; name: string }
 
@@ -24,7 +25,13 @@ export const StaffInviteForm = ({
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [role, setRole] = useState<'coach' | 'admin'>('coach')
-  const [branchId, setBranchId] = useState<number | null>(defaultBranchId ?? branches[0]?.id ?? null)
+  // Филиал приглашения — по канону (lib/clientSnapshot.ts): значение по умолчанию
+  // (контекст филиала владельца, иначе первый филиал) приходит С СЕРВЕРА и следует
+  // за ним. Раньше оно копировалось в состояние на первом рендере: после смены
+  // контекста филиала список групп на экране менялся, а приглашение уходило в
+  // ПРЕЖНИЙ филиал — то есть сотрудник заводился не туда, чьи группы показаны.
+  const [chosenBranchId, setChosenBranchId] = useState<number | null>(null)
+  const branchId = serverChoice(chosenBranchId, branches, defaultBranchId)
   const [groupIds, setGroupIds] = useState<number[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -131,7 +138,7 @@ export const StaffInviteForm = ({
             id="st-branch"
             className="select"
             value={branchId ?? ''}
-            onChange={(e) => setBranchId(Number(e.target.value))}
+            onChange={(e) => setChosenBranchId(Number(e.target.value))}
           >
             {branches.map((b) => (
               <option key={b.id} value={b.id}>

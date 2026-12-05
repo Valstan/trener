@@ -2,6 +2,8 @@
 
 import React, { useMemo, useState } from 'react'
 
+import { applyByKey, patchOverride } from '@/lib/clientSnapshot'
+
 // Дети и группы: перевод ребёнка селектом (PATCH сразу). Доводка 09.08:
 //   • поиск по имени и фильтр «без группы» — при сотнях детей лента была нечитаема,
 //     а ребёнок без группы (самый срочный случай) не находился вовсе;
@@ -14,11 +16,16 @@ export const PlayerGroupList = ({
   players: { id: number; name: string; groupId: number | null }[]
   groups: { id: number; name: string }[]
 }) => {
-  const [rows, setRows] = useState(players)
+  // Список детей — СЕРВЕРНЫЙ (пропс); состояние хранит только оптимистичный
+  // перевод ребёнка. Раньше список копировался в состояние и не перечитывался при
+  // router.refresh(): переведённый ребёнок и новые дети на экране не появлялись.
+  const [overrides, setOverrides] = useState<Record<number, Partial<{ groupId: number | null }>>>({})
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const [onlyUngrouped, setOnlyUngrouped] = useState(false)
+
+  const rows = applyByKey(players, overrides, (p) => p.id)
 
   const visible = useMemo(() => {
     const needle = q.trim().toLowerCase()
@@ -67,7 +74,7 @@ export const PlayerGroupList = ({
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ playerId: player.id, groupId }),
                   })
-                  if (res.ok) setRows((current) => current.map((row) => (row.id === player.id ? { ...row, groupId } : row)))
+                  if (res.ok) setOverrides((prev) => patchOverride(prev, player.id, { groupId }))
                   else setError(player.id)
                 } catch {
                   setError(player.id)
