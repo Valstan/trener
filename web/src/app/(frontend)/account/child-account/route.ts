@@ -4,7 +4,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
-import { parseDateParam, parseIdParam } from '@/lib/clientInput'
+import { parseDateParam, parseIdNumber } from '@/lib/clientInput'
 import { MAX_PLAYER_NAME, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
@@ -23,8 +23,9 @@ export const POST = async (req: Request): Promise<Response> => {
   // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
   // Раньше стояла проверка только «isInteger»: id 0 проходил и ребёнок не находился
   // (404 «нет такого ребёнка»), а `true` превращался в id 1 — клиентский мусор
-  // выглядел как «записи нет».
-  const playerId = parseIdParam(body.playerId)
+  // выглядел как «записи нет». ФОРМА — числовая (parseIdNumber): тело запроса —
+  // это JSON, и тип значения здесь часть контракта (канон, lib/clientInput.ts).
+  const playerId = parseIdNumber(body.playerId)
   // Имя ребёнка — по канону (lib/clientText.ts). Раньше маршрут проверял только
   // «непусто», и имя длиннее границы поля players.name роняло ВСЮ запись:
   // payload.update бросал валидацию поля, и маршрут отвечал 409 — родитель видел

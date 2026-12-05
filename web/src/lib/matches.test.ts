@@ -223,6 +223,13 @@ describe('parseMatchScorers', () => {
     ])
   })
 
+  it('id автора СТРОКОЙ — отбрасывается (тип значения в теле JSON — часть контракта)', () => {
+    // Промт КАРМАНА #1294. Раньше стояла текстовая форма (parseIdParam) — «7»
+    // строкой проходило как id ребёнка №7; теперь id из тела JSON — только число.
+    expect(parseMatchScorers([{ playerId: '7', goals: 1 }], group)).toEqual([])
+    expect(parseMatchScorers([{ playerId: 7, goals: 1 }], group)).toEqual([{ player: 7, goals: 1 }])
+  })
+
   it('не-массив и пустой список — пустой результат', () => {
     expect(parseMatchScorers(null, group)).toEqual([])
     expect(parseMatchScorers(undefined, group)).toEqual([])

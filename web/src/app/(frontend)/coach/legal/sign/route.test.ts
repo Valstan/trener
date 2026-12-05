@@ -99,4 +99,16 @@ describe('coach/legal/sign — подпись договора поручени�
     })
     expect(update).toHaveBeenCalledTimes(1)
   })
+
+  it('id СТРОКОЙ — 400 «плохой ввод»: тип значения в теле JSON — часть контракта', async () => {
+    // Промт КАРМАНА #1294. Раньше маршрут принимал «2» строкой (текстовая форма
+    // идентификатора), тогда как соседние маршруты тот же ввод отвергали.
+    auth.mockResolvedValue({ user: owner })
+
+    const res = await POST(post({ branchId: '2' }))
+
+    expect(res.status).toBe(400)
+    expect(findByID).not.toHaveBeenCalled()
+    expect(create).not.toHaveBeenCalled()
+  })
 })

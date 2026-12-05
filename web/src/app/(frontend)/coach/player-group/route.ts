@@ -4,7 +4,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { adminBranchId, coachGroupIds, isCoach, isFullOwner } from '@/access/roles'
-import { parseIdParam } from '@/lib/clientInput'
+import { parseIdNumber } from '@/lib/clientInput'
 import { canMoveAcrossBranch, canTargetGroup } from '@/lib/playerGroupMove'
 import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { relId } from '@/lib/relId'
@@ -40,8 +40,12 @@ export const PATCH = async (req: Request): Promise<Response> => {
   // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
   // id 0 — не строка (Number('') и Number(null) дают 0, а 0 проходит проверку
   // «целое»): такой запрос — мусорный ввод, а не «перевести ребёнка №0».
-  const playerId = parseIdParam(body.playerId)
-  const groupId = parseIdParam(body.groupId)
+  // ФОРМА — числовая (parseIdNumber): тело запроса — это JSON, и тип значения
+  // здесь часть контракта (канон, lib/clientInput.ts). Текстовая форма
+  // (parseIdParam) — для значений, которые могут прийти текстом: URL-параметр,
+  // query, cookie.
+  const playerId = parseIdNumber(body.playerId)
+  const groupId = parseIdNumber(body.groupId)
   if (playerId == null || groupId == null) {
     return NextResponse.json({ ok: false }, { status: 400 })
   }

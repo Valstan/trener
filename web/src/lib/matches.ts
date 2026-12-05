@@ -1,7 +1,7 @@
 import type { BasePayload } from 'payload'
 
 import type { MatchView } from '@/app/(frontend)/components/MatchCard'
-import { parseIdParam } from './clientInput'
+import { parseIdNumber } from './clientInput'
 import { relId } from './relId'
 
 // Минимальная форма match-дока (depth:0), которую отдаёт scoped-find на страницах.
@@ -193,7 +193,12 @@ export const parseMatchScorers = (raw: unknown, validPlayerIds: ReadonlySet<numb
     // Идентификатор ребёнка — по канону (lib/clientInput.ts). Раньше стояло
     // `Number(row.playerId)`: `true` превращался в id 1, и ребёнок №1 мог получить
     // гол, которого ему никто не забивал.
-    const player = parseIdParam(row.playerId)
+    // ФОРМА — числовая (parseIdNumber): автор гола приходит в теле JSON-запроса,
+    // и тип значения здесь часть контракта (канон, lib/clientInput.ts). Раньше
+    // стояла текстовая форма (parseIdParam) — она принимала «7» строкой, и
+    // один и тот же класс ввода («id не того типа») в одних маршрутах давал 400,
+    // а здесь — тихо отбрасывался.
+    const player = parseIdNumber(row.playerId)
     if (player == null) continue
     // Число голов — по канону: только число в диапазоне. Раньше стояло
     // `Number(row.goals)`: `true` превращался в один гол, `[3]` — в три, а строка

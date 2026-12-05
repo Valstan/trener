@@ -3,7 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
-import { parseIdParam } from '@/lib/clientInput'
+import { parseIdNumber } from '@/lib/clientInput'
 import { decideAck } from '@/lib/notifications/ack'
 import { relId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
@@ -30,7 +30,9 @@ export const POST = async (req: Request): Promise<Response> => {
     // Идентификатор уведомления — по канону (lib/clientInput.ts): положительное
     // целое. Раньше принимался ЛЮБОЙ номер И ЛЮБАЯ строка («abc» проходило как
     // строка и уходило в поиск по базе), а 0 и отрицательные — как «целые».
-    const notificationId = parseIdParam(body.notificationId)
+    // ФОРМА — числовая (parseIdNumber): тело запроса — это JSON, и тип значения
+    // здесь часть контракта (канон, lib/clientInput.ts).
+    const notificationId = parseIdNumber(body.notificationId)
     if (notificationId == null) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
