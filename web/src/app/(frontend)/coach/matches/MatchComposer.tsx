@@ -4,7 +4,13 @@ import { useRouter } from 'next/navigation'
 import React, { useMemo, useState } from 'react'
 
 import { ScorersEditor, type PlayerOption, type ScorerRow } from './ScorersEditor'
-import { MAX_MATCH_SCORE } from '@/lib/matches'
+import {
+  MATCH_SCORE_BAD_INPUT,
+  MAX_MATCH_SCORE,
+  SCORER_GOALS_BAD_INPUT,
+  parseMatchScore,
+  parseScorerGoals,
+} from '@/lib/matches'
 import { MAX_MATCH_LOCATION, MAX_MATCH_NOTE, MAX_MATCH_OPPONENT } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
 
@@ -53,11 +59,27 @@ export const MatchComposer = ({
       setError('Заполните соперника и дату матча.')
       return
     }
+    // Будущий матч — без счёта и авторов голов (сервер требует «парой или никак»).
+    const withScore = mode === 'result'
+    // Границы счёта и голов — по КАНОНУ сервера (lib/matches.ts), тем же самым
+    // разбором: форма не должна отправлять значение, которое сервер отвергнет.
+    // Раньше верхняя граница жила только в атрибуте `max` (подсказка браузеру),
+    // поэтому число вне диапазона доходило до сервера: счёт отвечал безликим 400
+    // («Не удалось сохранить», без причины), а строка автора голов терялась там
+    // МОЛЧА — тренер видел «✓ Сохранено», а гола в матче не было.
+    if (withScore) {
+      if (parseMatchScore(scoreOur) == null || parseMatchScore(scoreOpponent) == null) {
+        setError(MATCH_SCORE_BAD_INPUT)
+        return
+      }
+      if (scorers.some((s) => parseScorerGoals(s.goals) == null)) {
+        setError(SCORER_GOALS_BAD_INPUT)
+        return
+      }
+    }
     setBusy(true)
     setError('')
     try {
-      // Будущий матч — без счёта и авторов голов (сервер требует «парой или никак»).
-      const withScore = mode === 'result'
       const res = await fetch('/coach/match', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

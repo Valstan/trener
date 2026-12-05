@@ -4,7 +4,13 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { ScorersEditor, type PlayerOption, type ScorerRow } from './ScorersEditor'
-import { MAX_MATCH_SCORE } from '@/lib/matches'
+import {
+  MATCH_SCORE_BAD_INPUT,
+  MAX_MATCH_SCORE,
+  SCORER_GOALS_BAD_INPUT,
+  parseMatchScore,
+  parseScorerGoals,
+} from '@/lib/matches'
 
 // Форма «внести результат» под карточкой будущего матча (п.10): счёт + авторы голов →
 // POST /coach/match/result. Свёрнута в кнопку, чтобы расписание не пестрело формами.
@@ -27,6 +33,19 @@ export const ResultEntry = ({ matchId, players }: { matchId: number; players: Pl
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    // Границы счёта и голов — по КАНОНУ сервера (lib/matches.ts), тем же самым
+    // разбором: форма не отправляет значение, которое сервер отвергнет (см.
+    // MatchComposer). Раньше число вне диапазона доходило до сервера, и ответ
+    // приходил без причины («Не удалось сохранить»), а строка автора голов терялась
+    // на сервере МОЛЧА — тренер видел «✓ Сохранено», а гола в матче не было.
+    if (parseMatchScore(scoreOur) == null || parseMatchScore(scoreOpponent) == null) {
+      setError(MATCH_SCORE_BAD_INPUT)
+      return
+    }
+    if (scorers.some((s) => parseScorerGoals(s.goals) == null)) {
+      setError(SCORER_GOALS_BAD_INPUT)
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -35,11 +54,12 @@ export const ResultEntry = ({ matchId, players }: { matchId: number; players: Pl
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ matchId, scoreOur, scoreOpponent, scorers }),
       })
-      const data = (await res.json()) as { ok?: boolean }
+      const data = (await res.json()) as { ok?: boolean; error?: string }
       if (res.ok && data.ok) {
         router.refresh() // матч уедет из «предстоящих» в «сыгранные»
       } else {
-        setError('Не удалось сохранить. Попробуйте ещё раз.')
+        // Причина от сервера — если есть («Счёт матча — от 0 до 999» и т.п.).
+        setError(data.error ?? 'Не удалось сохранить. Попробуйте ещё раз.')
       }
     } catch {
       setError('Не удалось сохранить. Попробуйте ещё раз.')

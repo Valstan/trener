@@ -130,4 +130,48 @@ describe('канон «автор гола — ребёнок из группы 
     expect(readAt).toBeGreaterThan(-1)
     expect(guardAt).toBeLessThan(readAt)
   })
+
+  // ─── Мусорный ввод в авторах голов не теряется молча (промт КАРМАНА #1388) ───
+  //
+  // Канон различает два отказа: мусорный ввод клиента (id не число, голов не
+  // число/вне диапазона) — 400 с причиной; гонка «ребёнка перевели» — тихо.
+  // Раньше оба отказа были слиты в один («строку отбросить»), и строка автора с
+  // живым id и числом голов исчезала: тренер видел «✓ Сохранено», а гола в матче
+  // не было.
+  //
+  // Приёмка мутационная: убрать проверку исхода разбора в любом из двух
+  // маршрутов — этот тест обязан покраснеть.
+
+  it.each(CONSUMERS)('$file разбирает исход разбора авторов (мусор → 400 с причиной)', (file) => {
+    const code = stripComments(read(file))
+    // Разбор возвращает исход (ok / bad-input) — маршрут обязан его разобрать.
+    expect(code, `${file}: исход разбора авторов не проверяется`).toMatch(
+      /await\s+parseScorersForGroup\([\s\S]{0,240}?\.ok\b/,
+    )
+    // Ответ по мусорному вводу — 400 с причиной из канона.
+    expect(code, `${file}: нет ответа 400 по мусорному вводу`).toMatch(
+      /SCORER_GOALS_BAD_INPUT[\s\S]{0,160}?status:\s*400/,
+    )
+  })
+
+  it.each(CONSUMERS)('$file отвечает на счёт вне диапазона причиной, а не безликим 400', (file) => {
+    const code = stripComments(read(file))
+    expect(code, `${file}: счёт вне диапазона — без причины`).toMatch(
+      /MATCH_SCORE_BAD_INPUT[\s\S]{0,160}?status:\s*400/,
+    )
+  })
+
+  it('канон различает мусорный ввод и гонку (два разных исхода)', () => {
+    const code = read(CANON)
+    // Мусорный ввод — отказ...
+    expect(code).toMatch(/reason:\s*'bad-input'/)
+    // ...а гонка (ребёнок не из группы) — тихая: строка просто не попадает в ответ.
+    expect(code).not.toMatch(/if \(!validPlayerIds\.has\(player\)\)\s*return/)
+  })
+
+  it('тексты отказов собраны из границ канона (числа не продублированы)', () => {
+    const code = read(CANON)
+    expect(code).toMatch(/MATCH_SCORE_BAD_INPUT\s*=\s*`[^`]*\$\{MIN_MATCH_SCORE\}[^`]*\$\{MAX_MATCH_SCORE\}/)
+    expect(code).toMatch(/SCORER_GOALS_BAD_INPUT\s*=\s*`[^`]*\$\{MIN_SCORER_GOALS\}[^`]*\$\{MAX_SCORER_GOALS\}/)
+  })
 })

@@ -58,7 +58,16 @@ export const ScorersEditor = ({
                 max={MAX_SCORER_GOALS}
                 style={{ width: '4.5rem' }}
                 value={s.goals}
-                onChange={(e) => updateScorer(i, { goals: Math.max(1, Number(e.target.value) || 1) })}
+                onChange={(e) =>
+                  // Нижняя граница — из канона (MIN_SCORER_GOALS), а не литералом:
+                  // раньше здесь стояла «1» собственным числом, и границы формы и
+                  // сервера могли разойтись. Верхняя граница — в атрибуте `max`
+                  // (подсказка браузеру); значение проверяет форма (MatchComposer /
+                  // ResultEntry) по тому же канону, что и сервер, — иначе строка
+                  // ушла бы на сервер и ТИХО потерялась бы там (сервер отбрасывал
+                  // строку вне диапазона, а тренер видел «✓ Сохранено»).
+                  updateScorer(i, { goals: Math.max(MIN_SCORER_GOALS, Number(e.target.value) || MIN_SCORER_GOALS) })
+                }
                 aria-label="Голов"
               />
               <button

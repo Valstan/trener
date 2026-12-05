@@ -13,7 +13,7 @@ import {
   clientTextBadInput,
   parseClientText,
 } from '@/lib/clientText'
-import { parseMatchScore, parseScorersForGroup } from '@/lib/matches'
+import { MATCH_SCORE_BAD_INPUT, SCORER_GOALS_BAD_INPUT, parseMatchScore, parseScorersForGroup } from '@/lib/matches'
 import { staffCanManageGroup } from '@/lib/groupScope'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -76,13 +76,19 @@ export const POST = async (req: Request): Promise<Response> => {
     if (
       groupId == null ||
       !opponentText.ok ||
-      !matchDateReal ||
-      (hasScore && (scoreOur == null || scoreOpponent == null))
+      !matchDateReal
     ) {
       return NextResponse.json(
         opponentText.ok ? { ok: false } : clientTextBadInput(opponentText.problem, opponentText.max),
         { status: 400 },
       )
+    }
+    // Счёт вне диапазона — 400 С ПРИЧИНОЙ (текст собран из границ канона).
+    // Раньше ответ был безликий, и форма показывала «Не удалось сохранить.
+    // Попробуйте ещё раз.» — тренер не понимал, что именно не так. Тот же
+    // класс, что в /coach/payment: сумма вне диапазона отвечает причиной.
+    if (hasScore && (scoreOur == null || scoreOpponent == null)) {
+      return NextResponse.json({ ok: false, error: MATCH_SCORE_BAD_INPUT }, { status: 400 })
     }
 
     // Владение — лестница lib/groupScope (живой владелец — любая; admin и демо-владелец —
@@ -91,14 +97,21 @@ export const POST = async (req: Request): Promise<Response> => {
       return NextResponse.json({ ok: false }, { status: 403 })
     }
 
-    // Авторы голов: только у сыгранного матча и только дети ЭТОЙ группы (иначе тихо
-    // отбрасываем — не 400, чтобы гонка «ребёнка перевели» не роняла сохранение).
+    // Авторы голов: только у сыгранного матча и только дети ЭТОЙ группы. Ребёнок не
+    // из группы — гонка перевода: отбрасываем ТИХО (не 400, чтобы гонка «ребёнка
+    // перевели» не роняла сохранение). Мусорный ввод (id не число, голов не
+    // число/вне диапазона) — 400 с причиной: раньше такая строка исчезала молча,
+    // тренер видел «✓ Сохранено», а гола в матче не было.
     // Правило — общий канон (lib/matches.ts, parseScorersForGroup); раньше его
     // подготовка стояла здесь своей копией, побайтно совпадавшей с копией в
     // /coach/match/result.
-    const scorers = await parseScorersForGroup(payload, groupId, hasScore ? parsed.scorers : [], {
+    const scorersParsed = await parseScorersForGroup(payload, groupId, hasScore ? parsed.scorers : [], {
       limit: 1000,
     })
+    if (!scorersParsed.ok) {
+      return NextResponse.json({ ok: false, error: SCORER_GOALS_BAD_INPUT }, { status: 400 })
+    }
+    const scorers = scorersParsed.scorers
 
     await payload.create({
       collection: 'matches',
