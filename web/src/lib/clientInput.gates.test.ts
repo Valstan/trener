@@ -170,6 +170,55 @@ const fieldBlock = (code: string, field: string): string => {
   return next < 0 ? rest : rest.slice(0, next)
 }
 
+/**
+ * Потребители ТЕКСТОВОЙ формы идентификатора (`parseIdParam`).
+ *
+ * Текстовая форма — только там, где значение может прийти ТЕКСТОМ: URL-параметр,
+ * query, cookie. Тело JSON — не может: там тип значения часть контракта, и «5»
+ * строкой — это «клиент прислал не то, чего ждём» (400 «плохой ввод»).
+ *
+ * Список явный: «где-то в проекте» — это не проверка. Владелец, который завёл
+ * новый путь чтения идентификатора, обязан решить: значение приходит текстом
+ * (тогда `parseIdParam`) или из тела JSON (тогда `parseIdNumber`).
+ *
+ * Промежуточной формы больше нет (промт КАРМАНА #1294, 05.12): девять маршрутов
+ * применяли к телу текстовую форму, и один и тот же класс ввода отвечал по-
+ * разному в зависимости от маршрута.
+ */
+const TEXT_ID_CONSUMERS = [
+  'app/(frontend)/chat/[id]/page.tsx',
+  'app/(frontend)/coach/coverage/route.ts',
+  'app/(frontend)/coach/legal/page.tsx',
+  'app/(frontend)/coach/payment-chats/[id]/page.tsx',
+  'app/(frontend)/coach/payments/player/[id]/page.tsx',
+  'app/(frontend)/coach/question/[id]/page.tsx',
+  'app/(frontend)/coach/question/[id]/reply/route.ts',
+  'app/(frontend)/coach/question/[id]/status/route.ts',
+  'app/(frontend)/coach/session/[id]/page.tsx',
+  'app/(frontend)/match/[id]/page.tsx',
+  'app/(frontend)/parent/ask/[id]/page.tsx',
+  'app/(frontend)/parent/question/[id]/reply/route.ts',
+  'app/(frontend)/privacy/page.tsx',
+  'lib/branchContext.ts',
+]
+
+/**
+ * Имена переменных, в которых лежит ТЕЛО запроса (прочитанное каноном
+ * lib/requestBody.ts).
+ *
+ * По ним и ловится «текстовая форма применена к телу»: переменная тела
+ * определяется по месту присваивания, а не по имени — переименование
+ * переменной гейт не обойдёт.
+ */
+const bodyVarNames = (code: string): string[] => {
+  const stripped = stripComments(code)
+  const names = new Set<string>()
+  const re = /(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?readJsonBody\s*\(/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(stripped)) !== null) names.add(m[1])
+  return [...names]
+}
+
 describe('правило разбора клиентского ввода — в одном месте (ADR-0011)', () => {
   it('инлайновой копии правила нет: идентификатор не приводится к числу на месте', () => {
     const offenders: string[] = []
@@ -196,6 +245,38 @@ describe('правило разбора клиентского ввода — в
       const typeCheck = /typeof\s+(\w+)\s*!==?\s*'number'/g
       while ((m = typeCheck.exec(stripped)) !== null) {
         if (isIdLike(m[1])) offenders.push(`${rel}: проверка типа (${m[1]})`)
+      }
+    }
+    expect(offenders).toEqual([])
+  })
+
+  it('текстовая форма идентификатора живёт только там, где значение может прийти текстом', () => {
+    // Приёмка мутационная: вернуть в любой серверный файл текстовую форму
+    // (parseIdParam) в теле JSON — этот тест обязан покраснеть.
+    const users = serverSources()
+      .filter(({ rel }) => rel !== CANON_HOME)
+      .filter(({ code }) => /parseIdParam\s*\(/.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    // Список исчерпывающий: и «лишний» потребитель (новая копия правила), и
+    // «забытый» (файл переехал или переименован) краснеют здесь.
+    expect(users.sort()).toEqual([...TEXT_ID_CONSUMERS].sort())
+  })
+
+  it('тело JSON читает идентификатор только числовой формой', () => {
+    // Текстовая форма (parseIdParam) — для значений, которые могут прийти ТЕКСТОМ:
+    // URL-параметр, query, cookie. Тело JSON — не может: тип значения в JSON —
+    // часть контракта (канон, lib/clientInput.ts). Ловим по МЕСТУ присваивания:
+    // переменная тела определяется по `= readJsonBody(`, а не по имени.
+    const offenders: string[] = []
+    for (const { rel, code } of serverSources()) {
+      if (rel === CANON_HOME) continue
+      const bodyVars = bodyVarNames(code)
+      if (!bodyVars.length) continue
+      const stripped = stripComments(code)
+      const re = /parseIdParam\s*\(\s*([A-Za-z_$][\w$]*)/g
+      let m: RegExpExecArray | null
+      while ((m = re.exec(stripped)) !== null) {
+        if (bodyVars.includes(m[1])) offenders.push(`${rel}: parseIdParam(${m[1]}…)`)
       }
     }
     expect(offenders).toEqual([])

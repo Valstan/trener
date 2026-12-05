@@ -3,7 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { adminBranchId, hasRole, isDemo, isFullOwner } from '@/access/roles'
-import { parseIdParam } from '@/lib/clientInput'
+import { parseIdNumber } from '@/lib/clientInput'
 import { activeDocument, requisitesComplete } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
 import { clientMeta } from '@/lib/requestMeta'
@@ -34,7 +34,9 @@ export const POST = async (req: Request): Promise<Response> => {
     // объект, и маршрут сам отвечает 400 «плохой ввод».
     const body = await readJsonBody(req)
     // Идентификатор филиала — по канону (lib/clientInput.ts): положительное целое.
-    const branchId = parseIdParam(body.branchId)
+    // ФОРМА — числовая (parseIdNumber): тело запроса — это JSON, и тип значения
+    // здесь часть контракта (канон, lib/clientInput.ts).
+    const branchId = parseIdNumber(body.branchId)
     if (branchId == null) return NextResponse.json({ ok: false }, { status: 400 })
 
     // Любой филиал — только ЖИВОЙ владелец; admin — свой. `isOwner` пропускал демо-владельца

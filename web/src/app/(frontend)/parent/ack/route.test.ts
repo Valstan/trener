@@ -83,4 +83,18 @@ describe('parent/ack — подтверждение уведомления', () 
     expect(res.status).toBe(403)
     expect(update).not.toHaveBeenCalled()
   })
+
+  it('id СТРОКОЙ — 400 «плохой ввод»: тип значения в теле JSON — часть контракта', async () => {
+    // Промт КАРМАНА #1294. Раньше маршрут принимал «9» строкой (текстовая форма
+    // идентификатора), тогда как соседние маршруты тот же ввод отвергали: один и
+    // тот же класс ввода отвечал по-разному в зависимости от маршрута.
+    auth.mockResolvedValue({ user: parent })
+
+    const res = await POST(post({ notificationId: '9' }))
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ ok: false })
+    expect(findByID).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
 })

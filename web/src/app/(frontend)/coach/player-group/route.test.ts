@@ -100,4 +100,15 @@ describe('coach/player-group — перевод ребёнка в группу',
     expect((await PATCH(patch({ playerId: 5, groupId: 1.5 }))).status).toBe(400)
     expect(findByID).not.toHaveBeenCalled()
   })
+
+  it('id СТРОКОЙ — 400 «плохой ввод»: тип значения в теле JSON — часть контракта', async () => {
+    // Промт КАРМАНА #1294. Раньше маршрут принимал «5» строкой (текстовая форма
+    // идентификатора), тогда как соседние маршруты тот же ввод отвергали.
+    auth.mockResolvedValue({ user: owner })
+
+    expect((await PATCH(patch({ playerId: '5', groupId: 9 }))).status).toBe(400)
+    expect((await PATCH(patch({ playerId: 5, groupId: '9' }))).status).toBe(400)
+    expect(findByID).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
 })

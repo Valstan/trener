@@ -113,4 +113,15 @@ describe('coach/child-requests/assign — назначение родителя'
     expect((await POST(post({}))).status).toBe(400)
     expect(findByID).not.toHaveBeenCalled()
   })
+
+  it('id СТРОКОЙ — 400 «плохой ввод»: тип значения в теле JSON — часть контракта', async () => {
+    // Промт КАРМАНА #1294. Раньше маршрут принимал «3» строкой (текстовая форма
+    // идентификатора), тогда как соседние маршруты тот же ввод отвергали.
+    auth.mockResolvedValue({ user: owner })
+
+    expect((await POST(post({ requestId: '3', parentId: 5 }))).status).toBe(400)
+    expect((await POST(post({ requestId: 3, parentId: '5' }))).status).toBe(400)
+    expect(findByID).not.toHaveBeenCalled()
+    expect(update).not.toHaveBeenCalled()
+  })
 })

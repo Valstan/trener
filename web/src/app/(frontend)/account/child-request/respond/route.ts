@@ -3,7 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
-import { parseIdParam } from '@/lib/clientInput'
+import { parseIdNumber } from '@/lib/clientInput'
 import { ownChildren } from '@/lib/ownChildren'
 import { dedupFill, findDuplicateChild, type ExistingChild } from '@/lib/playerDedup'
 import { relId } from '@/lib/relId'
@@ -40,7 +40,9 @@ export const POST = async (req: Request): Promise<Response> => {
   // Идентификатор — по канону (lib/clientInput.ts): положительное целое.
   // Раньше стояла проверка только «isInteger»: id 0 проходил и заявка не находилась
   // (404 «заявка не найдена») — клиентский мусор выглядел как «записи нет».
-  const requestId = parseIdParam(body.requestId)
+  // ФОРМА — числовая (parseIdNumber): тело запроса — это JSON, и тип значения
+  // здесь часть контракта (канон, lib/clientInput.ts).
+  const requestId = parseIdNumber(body.requestId)
   if (requestId == null || typeof body.accept !== 'boolean') return NextResponse.json({ ok: false }, { status: 400 })
   const found = await payload.find({ collection: 'child-registrations', where: { and: [{ id: { equals: requestId } }, { proposedParent: { equals: user.id } }, { status: { equals: 'parent_review' } }] }, limit: 1, depth: 0, overrideAccess: true })
   const request = found.docs[0]

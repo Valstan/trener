@@ -6,7 +6,7 @@ import { isParent } from '@/access/roles'
 import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { authorNameOf } from '@/lib/authorName'
 import { isStaffUser } from '@/lib/authorRole'
-import { parseIdParam } from '@/lib/clientInput'
+import { parseIdNumber } from '@/lib/clientInput'
 import {
   MAX_PAYMENT_MESSAGE_BODY,
   clientTextBadInput,
@@ -34,7 +34,9 @@ export const POST = async (req: Request): Promise<Response> => {
     // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
     // Раньше стояла проверка только «isInteger»: id 0 проходил и нить не находилась,
     // и клиент получал 403 «не твоя» — мусорный ввод выглядел как отказ по правам.
-    const requestedThreadId = parseIdParam(raw.threadId)
+    // ФОРМА — числовая (parseIdNumber): тело запроса — это JSON, и тип значения
+    // здесь часть контракта (канон, lib/clientInput.ts).
+    const requestedThreadId = parseIdNumber(raw.threadId)
     // disableErrors: «нет такой нити» ИЛИ «не твоя» — это null (штатный отказ), а
     // сбой базы — исключение: раньше `.catch(() => null)` делал все три случая
     // одинаковыми, и по журналу было не отличить отказ по делу от упавшей базы.
@@ -50,7 +52,7 @@ export const POST = async (req: Request): Promise<Response> => {
       : null
 
     if (isParent(user) && !thread) {
-      const branchId = parseIdParam(raw.branchId)
+      const branchId = parseIdNumber(raw.branchId)
       if (branchId == null) return NextResponse.json({ ok: false }, { status: 400 })
       // Филиалы родителя — тот же резолв, что у страницы parent/payment-chat
       // (lib/paymentBranch.ts): филиал группы ребёнка ?? собственный филиал ребёнка.

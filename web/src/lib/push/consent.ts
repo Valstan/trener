@@ -29,7 +29,3 @@
 // пуш про ПДн ребёнка отправлять нельзя.
 export const pushAllowedByConsent = (i: { parent: boolean; consentsCount: number }): boolean =>
   !i.parent || i.consentsCount > 0
-
-// Сколько активных согласий у родителя — канон живёт в lib/consent.ts (общий с
-// гейтом согласия и экраном отзыва): правило было написано в трёх местах, и
-// копии разошлись по форме фильтра.

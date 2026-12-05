@@ -3,7 +3,7 @@ import { getPayload } from 'payload'
 import { NextResponse } from 'next/server'
 
 import { isFullOwner, isParent } from '@/access/roles'
-import { parseIdParam } from '@/lib/clientInput'
+import { parseIdNumber } from '@/lib/clientInput'
 import { relId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -15,7 +15,9 @@ export const POST = async (req: Request): Promise<Response> => {
   // объект, и маршрут сам отвечает 400 «плохой ввод».
   const body = await readJsonBody(req)
   // Идентификаторы — по канону (lib/clientInput.ts): положительное целое.
-  const requestId = parseIdParam(body.requestId); const parentId = parseIdParam(body.parentId)
+  // ФОРМА — числовая (parseIdNumber): тело запроса — это JSON, и тип значения
+  // здесь часть контракта (канон, lib/clientInput.ts).
+  const requestId = parseIdNumber(body.requestId); const parentId = parseIdNumber(body.parentId)
   if (requestId == null || parentId == null) return NextResponse.json({ ok: false }, { status: 400 })
   try {
     // disableErrors: «нет такой заявки/родителя» — это null, а не исключение.
