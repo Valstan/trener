@@ -4,6 +4,7 @@ import { adminOnly } from '../access/adminOnly'
 import { adminOrSelf } from '../access/adminOrSelf'
 import { hasRole, isDemo, ownerField, rolesField } from '../access/roles'
 import { serverStampedField } from '../access/serverStampedField'
+import { childLoginOnWrite } from '../hooks/childLoginOnWrite'
 import { cleanupUserRelations } from '../hooks/cleanupUserRelations'
 import { ensureFirstUserAdmin } from '../hooks/ensureFirstUserAdmin'
 import { blockFirstRegister } from './firstRegisterGuard'
@@ -134,6 +135,11 @@ export const Users: CollectionConfig = {
       // отдаёт филиальному админу всех пользователей ЕГО филиала — вместе с логинами
       // детей и SSO-sub'ами всех, кого он не администрирует. На чтение оставляем
       // только полный owner.
+      //
+      // Правило «логин ребёнка» (форма, строчные, синтетический адрес) — канон
+      // (lib/childLogin.ts); применяется при любой записи хуком
+      // (hooks/childLoginOnWrite.ts), поэтому и запись из приложения, и запись
+      // владельцем здесь дают одинаковый результат.
       name: 'login',
       type: 'text',
       label: 'Логин ребёнка',
@@ -213,7 +219,7 @@ export const Users: CollectionConfig = {
     },
   ],
   hooks: {
-    beforeChange: [ensureFirstUserAdmin],
+    beforeChange: [ensureFirstUserAdmin, childLoginOnWrite],
     beforeDelete: [cleanupUserRelations],
   },
   timestamps: true,
