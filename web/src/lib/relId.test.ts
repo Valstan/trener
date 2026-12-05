@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { relId } from './relId'
+import { relId, sameId } from './relId'
 
 // Канон разбора relationship-id (ADR-0011: одна реализация правила, читают все).
 // Контракт: number | null. Строковый id приводится к числу, мусор — в null.
@@ -39,5 +39,34 @@ describe('relId — канон разбора связи', () => {
   it('разные представления одного id — одно и то же число', () => {
     expect(relId('7')).toBe(relId(7))
     expect(relId({ id: '7' })).toBe(relId({ id: 7 }))
+  })
+})
+
+// Канон СРАВНЕНИЯ id'ов (lib/relId.ts, sameId): «Сравнение id'ов в проекте — числовое,
+// поэтому разные представления одного id не должны выглядеть как разные значения».
+// Пока формы сравнения расходились (строгое `includes` против приведённого к строке),
+// одно и то же правило скоупа решало по-разному: запись разрешала, чтение отказывало.
+describe('sameId — канон сравнения id', () => {
+  it('одно представление — одно id', () => {
+    expect(sameId(7, 7)).toBe(true)
+    expect(sameId('7', '7')).toBe(true)
+  })
+
+  it('разные представления одного id — совпадают', () => {
+    expect(sameId(7, '7')).toBe(true)
+    expect(sameId('7', 7)).toBe(true)
+  })
+
+  it('разные id не совпадают', () => {
+    expect(sameId(7, 8)).toBe(false)
+    expect(sameId('7', '8')).toBe(false)
+    expect(sameId(7, 'a7')).toBe(false)
+    expect(sameId(7, '07')).toBe(false)
+  })
+
+  it('пустое значение — не совпадение (связи нет)', () => {
+    expect(sameId(null, 7)).toBe(false)
+    expect(sameId(7, null)).toBe(false)
+    expect(sameId(undefined, undefined)).toBe(false)
   })
 })

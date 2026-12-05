@@ -3,6 +3,7 @@ import type { Payload } from 'payload'
 import type { Player, TrainingSession, User } from '@/payload-types'
 import { staffScope } from '@/access/roles'
 import { groupChildren } from '@/lib/groupChildren'
+import { scopeHasGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
 import { summarizeRsvp, type RsvpSummary } from '@/lib/rsvp'
 
@@ -13,14 +14,22 @@ import { summarizeRsvp, type RsvpSummary } from '@/lib/rsvp'
 // Лестница скоупов — staffScope (access/roles.ts), та же, что у staffCanManageGroup
 // (lib/groupScope.ts) и у чата: копия правила в этом файле расходилась с копиями
 // в других местах (и тянула за собой каст `{ payload } as unknown as PayloadRequest`).
+//
+// Правило «эта группа — в скоупе персонала» — канон (lib/groupScope.ts,
+// scopeHasGroup). Раньше здесь стояла его третья копия, причём другой формы:
+// `scope.groups.includes(relId(session.group) ?? -1)` — СТРОГОЕ сравнение, тогда как
+// две другие копии (access/byGroup.ts, lib/groupScope.ts) сравнивают приведённые к
+// строке значения. Разные представления одного id («6» и 6) — один и тот же id, и
+// на записи (маршруты нитки вопроса) тренер проходил, а на экране coverage мог
+// получить отказ: «чтение было строго уже записи». На текущих данных (числовые id)
+// поведение прежнее; канон убирает расхождение форм.
 export const coachCanSeeSession = async (
   payload: Payload,
   user: Pick<User, 'id' | 'roles' | 'branch' | 'demo'>,
   session: TrainingSession,
 ): Promise<boolean> => {
   const scope = await staffScope({ payload }, user)
-  if (scope.all) return true
-  return scope.groups.includes(relId(session.group) ?? -1)
+  return scopeHasGroup(scope, relId(session.group))
 }
 
 // Coverage «приняли N из M» (kickoff §6/§8) — мера доведения текущей волны изменения.

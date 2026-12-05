@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
-import type { BasePayload } from 'payload'
+import type { BasePayload, Payload } from 'payload'
 
 import {
   parseMatchScore,
   parseMatchScorers,
   parseScorerGoals,
+  parseScorersForGroup,
   resolveMatchViews,
   splitMatchViews,
 } from './matches'
@@ -241,5 +242,66 @@ describe('parseMatchScorers', () => {
       { player: 9, goals: 1 },
       { player: 7, goals: 3 },
     ])
+  })
+})
+
+// Канон «автор гола — ребёнок из группы матча» (ADR-0011: одно правило — одно место).
+//
+// Правило на пути записи маршрута было написано в ДВУХ местах побайтно одинаковым
+// блоком (/coach/match и /coach/match/result): прочитать детей группы, собрать из
+// них множество допустимых игроков, отдать разбору авторов. Канон проверяет, что
+// подготовка правила — одна, а поведение прежнее.
+describe('parseScorersForGroup', () => {
+  const mkPayload = (docs: { id: number; name?: string }[]) => {
+    const find = vi.fn(async (args: AnyArgs) =>
+      args.collection === 'players' ? { docs } : { docs: [] },
+    )
+    return { find } as unknown as Payload & { find: typeof find }
+  }
+
+  it('автор из группы с целым числом голов — принимается', async () => {
+    const payload = mkPayload([{ id: 7, name: 'Петя' }, { id: 9, name: 'Вася' }])
+    const scorers = await parseScorersForGroup(payload, 3, [{ playerId: 7, goals: 2 }], {
+      limit: 1000,
+    })
+    expect(scorers).toEqual([{ player: 7, goals: 2 }])
+  })
+
+  it('автор из ЧУЖОЙ группы — тихо отбрасывается (гонка перевода не роняет матч)', async () => {
+    const payload = mkPayload([{ id: 7, name: 'Петя' }])
+    const scorers = await parseScorersForGroup(payload, 3, [{ playerId: 11, goals: 1 }], {
+      limit: 1000,
+    })
+    expect(scorers).toEqual([])
+  })
+
+  it('детей группы читает канон «дети групп» (group + limit вызывающего)', async () => {
+    const payload = mkPayload([{ id: 7, name: 'Петя' }])
+    await parseScorersForGroup(payload, 3, [{ playerId: 7, goals: 1 }], { limit: 1000 })
+    expect(payload.find).toHaveBeenCalledTimes(1)
+    expect(payload.find).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 1000, overrideAccess: true }),
+    )
+    const args = (payload.find.mock.calls[0]?.[0] ?? {}) as AnyArgs
+    expect(args.collection).toBe('players')
+    expect(args.where).toEqual({ group: { in: [3] } })
+  })
+
+  it('пустой ввод — ни одного автора и НИ ОДНОГО запроса', async () => {
+    // Как было в маршрутах: проверка «массив ли это» стояла ДО чтения детей группы.
+    const find = vi.fn()
+    const payload = { find } as unknown as Payload & { find: typeof find }
+    expect(await parseScorersForGroup(payload, 3, [])).toEqual([])
+    expect(await parseScorersForGroup(payload, 3, 'мусор')).toEqual([])
+    expect(await parseScorersForGroup(payload, 3, null)).toEqual([])
+    expect(find).not.toHaveBeenCalled()
+  })
+
+  it('мусорная строка автора не роняет маршрут', async () => {
+    const payload = mkPayload([{ id: 7, name: 'Петя' }])
+    const scorers = await parseScorersForGroup(payload, 3, [null, { playerId: 7, goals: 1 }], {
+      limit: 1000,
+    })
+    expect(scorers).toEqual([{ player: 7, goals: 1 }])
   })
 })
