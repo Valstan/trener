@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE } from '@/lib/clientText'
+import { editedValue } from '@/lib/clientSnapshot'
 
 export type SessionForEdit = {
   id: number
@@ -29,10 +30,19 @@ const toLocalInput = (iso?: string | null): string => {
 export const SessionEditor = ({ session }: { session: SessionForEdit }) => {
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [startDate, setStartDate] = useState(toLocalInput(session.startDate))
-  const [endDate, setEndDate] = useState(toLocalInput(session.endDate))
-  const [location, setLocation] = useState(session.location ?? '')
-  const [note, setNote] = useState(session.note ?? '')
+  // Поля тренировки — СЕРВЕРНЫЕ (пропс); состояние хранит только правку тренера.
+  // Раньше поля копировались в состояние на МОМЕНТЕ МОНТИРОВАНИЯ, а состояние при
+  // router.refresh() не перечитывается: после сохранения (save → router.refresh)
+  // форма показывала ПРЕЖНИЕ дату и место — «сохранил, а экран показывает старое»,
+  // и повторное сохранение затирало бы новые значения.
+  const [startEdit, setStartEdit] = useState<string | null>(null)
+  const [endEdit, setEndEdit] = useState<string | null>(null)
+  const [locationEdit, setLocationEdit] = useState<string | null>(null)
+  const [noteEdit, setNoteEdit] = useState<string | null>(null)
+  const startDate = editedValue(startEdit, toLocalInput(session.startDate))
+  const endDate = editedValue(endEdit, toLocalInput(session.endDate))
+  const location = editedValue(locationEdit, session.location ?? '')
+  const note = editedValue(noteEdit, session.note ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirmCancel, setConfirmCancel] = useState(false)
@@ -93,7 +103,21 @@ export const SessionEditor = ({ session }: { session: SessionForEdit }) => {
 
   if (!open) {
     return (
-      <button type="button" className="btn btn-ghost" style={{ justifySelf: 'start' }} onClick={() => setOpen(true)}>
+      <button
+        type="button"
+        className="btn btn-ghost"
+        style={{ justifySelf: 'start' }}
+        onClick={() => {
+          // Открытие — показываем СЕРВЕРНЫЕ значения: правка тренера, оставшаяся от
+          // прошлого открытия, уже неактуальна.
+          setStartEdit(null)
+          setEndEdit(null)
+          setLocationEdit(null)
+          setNoteEdit(null)
+          setError('')
+          setOpen(true)
+        }}
+      >
         ✎ Изменить
       </button>
     )
@@ -109,7 +133,7 @@ export const SessionEditor = ({ session }: { session: SessionForEdit }) => {
             className="input"
             type="datetime-local"
             value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
+            onChange={(e) => setStartEdit(e.target.value)}
           />
         </div>
         <div className="field" style={{ flex: 1, minWidth: '12rem' }}>
@@ -119,7 +143,7 @@ export const SessionEditor = ({ session }: { session: SessionForEdit }) => {
             className="input"
             type="datetime-local"
             value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(e) => setEndEdit(e.target.value)}
           />
         </div>
       </div>
@@ -130,7 +154,7 @@ export const SessionEditor = ({ session }: { session: SessionForEdit }) => {
         placeholder="Место проведения"
         maxLength={MAX_SESSION_LOCATION}
         value={location}
-        onChange={(e) => setLocation(e.target.value)}
+        onChange={(e) => setLocationEdit(e.target.value)}
       />
 
       <textarea
@@ -138,7 +162,7 @@ export const SessionEditor = ({ session }: { session: SessionForEdit }) => {
         placeholder="Заметка тренера"
         maxLength={MAX_SESSION_NOTE}
         value={note}
-        onChange={(e) => setNote(e.target.value)}
+        onChange={(e) => setNoteEdit(e.target.value)}
       />
 
       <div className="row-between" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>

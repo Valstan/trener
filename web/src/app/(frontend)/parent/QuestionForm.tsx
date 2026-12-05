@@ -3,13 +3,18 @@
 import React, { useState } from 'react'
 
 import { MAX_QUESTION_BODY } from '@/lib/clientText'
+import { serverChoice } from '@/lib/clientSnapshot'
 
 type GroupOption = { id: number; name: string }
 
 // «Вопрос тренеру» (M3-PR11, суррогат чата). Родитель выбирает группу (своих детей) и
 // пишет одно сообщение → тренер видит в инбоксе. Двусторонняя переписка — M4.
 export const QuestionForm = ({ groups }: { groups: GroupOption[] }) => {
-  const [groupId, setGroupId] = useState<number>(groups[0]?.id ?? -1)
+  // Выбор группы — по канону (lib/clientSnapshot.ts): значение по умолчанию — из
+  // серверного списка, а не замороженная копия (список детей меняется, когда ребёнка
+  // переводят в другую группу).
+  const [chosenGroupId, setChosenGroupId] = useState<number | null>(null)
+  const groupId = serverChoice(chosenGroupId, groups) ?? -1
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -52,7 +57,7 @@ export const QuestionForm = ({ groups }: { groups: GroupOption[] }) => {
       {groups.length > 1 && (
         <div className="field">
           <label htmlFor="q-group">Группа</label>
-          <select id="q-group" className="select" value={groupId} onChange={(e) => setGroupId(Number(e.target.value))}>
+          <select id="q-group" className="select" value={groupId} onChange={(e) => setChosenGroupId(Number(e.target.value))}>
             {groups.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.name}

@@ -5,6 +5,7 @@ import React, { useMemo, useState } from 'react'
 
 import { MAX_OCCURRENCES, WEEKDAY_LABELS, expandWeekly } from '@/lib/repeatSchedule'
 import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE } from '@/lib/clientText'
+import { serverChoice } from '@/lib/clientSnapshot'
 
 type GroupOption = { id: number; name: string }
 
@@ -24,7 +25,16 @@ const plural = (n: number, one: string, few: string, many: string): string => {
 // уходит пачкой одним запросом — сервер валидирует каждое занятие заново.
 export const SessionComposer = ({ groups }: { groups: GroupOption[] }) => {
   const router = useRouter()
-  const [groupId, setGroupId] = useState<number>(groups[0]?.id ?? -1)
+  // Выбор группы — по канону (lib/clientSnapshot.ts). Раньше выбор по умолчанию
+  // (первая группа списка) хранился в состоянии, а состояние НЕ перечитывается при
+  // router.refresh(): владелец переключал контекст филиала, список групп на экране
+  // менялся, а выбранный id оставался от ПРЕЖНЕГО филиала — форма показывала группу
+  // нового филиала, а отправляла группу чужого (для владельца сети серверный гейт
+  // это не останавливает ⇒ тренировка попадала в чужой филиал).
+  // Теперь значение по умолчанию — из серверного списка, а выбор пользователя
+  // действителен, пока он есть в списке.
+  const [chosenGroupId, setChosenGroupId] = useState<number | null>(null)
+  const groupId = serverChoice(chosenGroupId, groups) ?? -1
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [location, setLocation] = useState('')
@@ -120,7 +130,7 @@ export const SessionComposer = ({ groups }: { groups: GroupOption[] }) => {
             id="s-group"
             className="select"
             value={groupId}
-            onChange={(e) => setGroupId(Number(e.target.value))}
+            onChange={(e) => setChosenGroupId(Number(e.target.value))}
           >
             {groups.map((g) => (
               <option key={g.id} value={g.id}>

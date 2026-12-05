@@ -6,6 +6,7 @@ import React, { useMemo, useRef, useState } from 'react'
 // клиентского бандла; из importPlayers берём ИСКЛЮЧИТЕЛЬНО типы (import type).
 import type { ImportApplyRow, ImportPreviewRow } from '@/lib/import/importPlayers'
 import { APPLY_ROW_LIMIT, decodeCsvBuffer } from '@/lib/import/parsePlayersCsv'
+import { serverChoice } from '@/lib/clientSnapshot'
 
 type Option = { id: number; name: string }
 type GroupOption = { id: number; name: string; branchId: number | null }
@@ -60,7 +61,11 @@ export const ImportForm = ({
   branches: Option[] | null // null — вызывающий не owner, селект филиала не нужен
   groups: GroupOption[]
 }) => {
-  const [branchId, setBranchId] = useState<number | null>(branches ? (branches[0]?.id ?? null) : null)
+  // Филиал импорта — по канону (lib/clientSnapshot.ts): значение по умолчанию — из
+  // серверного списка филиалов, а не его копия в состоянии (список филиалов
+  // меняется ⇒ старый выбор мог остаться от другого филиала).
+  const [chosenBranchId, setChosenBranchId] = useState<number | null>(null)
+  const branchId = branches ? serverChoice(chosenBranchId, branches) : null
   const [text, setText] = useState('')
   const [sendEmails, setSendEmails] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -232,7 +237,7 @@ export const ImportForm = ({
               className="select"
               value={branchId ?? ''}
               onChange={(e) => {
-                setBranchId(e.target.value ? Number(e.target.value) : null)
+                setChosenBranchId(e.target.value ? Number(e.target.value) : null)
                 reset()
               }}
             >

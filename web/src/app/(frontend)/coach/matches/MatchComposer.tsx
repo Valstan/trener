@@ -6,6 +6,7 @@ import React, { useMemo, useState } from 'react'
 import { ScorersEditor, type PlayerOption, type ScorerRow } from './ScorersEditor'
 import { MAX_MATCH_SCORE } from '@/lib/matches'
 import { MAX_MATCH_LOCATION, MAX_MATCH_NOTE, MAX_MATCH_OPPONENT } from '@/lib/clientText'
+import { serverChoice } from '@/lib/clientSnapshot'
 
 type GroupOption = { id: number; name: string }
 
@@ -22,7 +23,10 @@ export const MatchComposer = ({
 }) => {
   const router = useRouter()
   const [mode, setMode] = useState<'result' | 'upcoming'>('result')
-  const [groupId, setGroupId] = useState<number>(groups[0]?.id ?? -1)
+  // Выбор группы — по канону (lib/clientSnapshot.ts): значение по умолчанию приходит
+  // с сервера и следует за ним (список групп меняется при смене контекста филиала).
+  const [chosenGroupId, setChosenGroupId] = useState<number | null>(null)
+  const groupId = serverChoice(chosenGroupId, groups) ?? -1
   const [opponent, setOpponent] = useState('')
   const [matchDate, setMatchDate] = useState('')
   const [homeAway, setHomeAway] = useState<'home' | 'away'>('home')
@@ -39,7 +43,7 @@ export const MatchComposer = ({
 
   // Смена группы обнуляет авторов голов — дети другой группы недопустимы (152-ФЗ).
   const onGroupChange = (id: number) => {
-    setGroupId(id)
+    setChosenGroupId(id)
     setScorers([])
   }
 

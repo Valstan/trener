@@ -4,6 +4,7 @@ import Link from 'next/link'
 import React, { useEffect, useState } from 'react'
 
 import { formatRuDateTime } from '@/lib/formatDate'
+import { applyByKey, patchOverride } from '@/lib/clientSnapshot'
 
 export type QuestionItem = {
   id: number
@@ -25,8 +26,16 @@ const order: Record<QuestionItem['status'], number> = { new: 0, read: 1, answere
 // Инбокс вопросов тренера. На маунте помечает new→read (тренер увидел очередь). Кнопка
 // «Ответил» двигает в answered (тренер отвечает оффлайн/звонком — контакт родителя рядом).
 export const CoachQuestions = ({ items: initial }: { items: QuestionItem[] }) => {
-  const [items, setItems] = useState<QuestionItem[]>(initial)
+  // Список — СЕРВЕРНЫЙ (пропс). Состояние хранит только оптимистичные правки
+  // статуса. Раньше список копировался в состояние, а состояние при
+  // router.refresh() НЕ перечитывается: после смены контекста филиала экран
+  // показывал вопросы ПРЕЖНЕГО филиала, а сервер уже помечал вопросы НОВОГО как
+  // «прочитано» (POST /coach/question/:id/status) — тренер их не видел, а
+  // непрочитанная очередь теряла отметку.
+  const [overrides, setOverrides] = useState<Record<number, Partial<QuestionItem>>>({})
   const [busy, setBusy] = useState<number | null>(null)
+
+  const items = applyByKey(initial, overrides, (q) => q.id)
 
   useEffect(() => {
     const fresh = initial.filter((q) => q.status === 'new')
@@ -39,7 +48,15 @@ export const CoachQuestions = ({ items: initial }: { items: QuestionItem[] }) =>
             body: JSON.stringify({ status: 'read' }),
           }).catch(() => {}),
         ),
-      ).then(() => setItems((prev) => prev.map((q) => (q.status === 'new' ? { ...q, status: 'read' } : q))))
+      ).then(() =>
+        // Локально помечаем «прочитано» только те вопросы, которых ещё нет в
+        // правках: ответ тренера («Ответил») важнее отметки «открыл».
+        setOverrides((prev) => {
+          const next = { ...prev }
+          for (const q of fresh) if (next[q.id] == null) next[q.id] = { status: 'read' }
+          return next
+        }),
+      )
     }
   }, [initial])
 
@@ -52,7 +69,7 @@ export const CoachQuestions = ({ items: initial }: { items: QuestionItem[] }) =>
         body: JSON.stringify({ status: 'answered' }),
       })
       const data = (await res.json()) as { ok?: boolean }
-      if (res.ok && data.ok) setItems((prev) => prev.map((q) => (q.id === id ? { ...q, status: 'answered' } : q)))
+      if (res.ok && data.ok) setOverrides((prev) => patchOverride(prev, id, { status: 'answered' }))
     } catch {
       // оставляем как есть; повторный тап/перезагрузка сверят
     }

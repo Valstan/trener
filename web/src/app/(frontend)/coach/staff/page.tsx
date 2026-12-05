@@ -44,7 +44,10 @@ const StaffPage = async () => {
   if (!owner && myBranch == null) redirect('/home')
 
   const { branches, ctx } = await loadOwnerBranch(payload, user)
-  const branchFilter = owner ? ctx : Number(myBranch)
+  // Владелец — в контексте филиала (ctx может быть null = «все филиалы»); админ
+  // филиала — всегда в своём. Number(myBranch) здесь НЕ нужен: myBranch уже число
+  // (null отсеян редиректом выше), а Number(null) дал бы 0 — филиал «ноль».
+  const branchFilter = owner ? ctx : myBranch
 
   const staff = await payload.find({
     collection: 'users',
@@ -86,6 +89,10 @@ const StaffPage = async () => {
       </p>
 
       <StaffInviteForm
+        // key по контексту филиала: смена контекста (router.refresh() после
+        // BranchSwitcher) пересоздаёт форму — иначе выбранный вручную филиал
+        // остался бы от прежнего контекста, а группы на экране — от нового.
+        key={String(branchFilter ?? 'all')}
         canInviteAdmin={owner}
         branches={owner ? (branches ?? []) : []}
         defaultBranchId={branchFilter}

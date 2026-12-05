@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { serverChoice } from '@/lib/clientSnapshot'
+
 // «Записать оплату» прямо в нити диалога — главный UX-разрыв денежного контура:
 // бухгалтер читает «я оплатил 2500 вчера», видит статус ребёнка тут же, а чтобы
 // отметить оплату — уходил на /coach/payments и искал ребёнка в общем списке.
@@ -13,9 +15,16 @@ export const QuickPayment = ({
 }) => {
   const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [playerId, setPlayerId] = useState(players[0]?.id ?? -1)
+  // Ребёнок и сумма — по канону (lib/clientSnapshot.ts): значение по умолчанию и цена
+  // приходят с сервера и следуют за ним (выбор замерзал на первом рендере ⇒ после
+  // router.refresh() отправлялся id ребёнка, которого на экране уже не было).
+  const [chosenPlayerId, setChosenPlayerId] = useState<number | null>(null)
+  const playerId = serverChoice(chosenPlayerId, players) ?? -1
+  const feeOf = (id: number): number | null => players.find((c) => c.id === id)?.fee ?? null
+  // Ручная правка суммы (null — сумма не задана, берётся цена выбранного ребёнка).
+  const [amountEdit, setAmountEdit] = useState<string | null>(null)
+  const amount = amountEdit ?? (feeOf(playerId) != null ? String(feeOf(playerId)) : '')
   const [paidUntil, setPaidUntil] = useState('')
-  const [amount, setAmount] = useState(() => (players[0]?.fee != null ? String(players[0].fee) : ''))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
@@ -64,9 +73,9 @@ export const QuickPayment = ({
       <strong className="small">Записать оплату</strong>
       <select className="select" value={playerId} onChange={(e) => {
         const id = Number(e.target.value)
-        setPlayerId(id)
-        const fee = players.find((c) => c.id === id)?.fee
-        setAmount(fee != null ? String(fee) : '')
+        setChosenPlayerId(id)
+        // Смена ребёнка — цена ЕГО группы (как было).
+        setAmountEdit(null)
       }}>
         {players.map((c) => (
           <option key={c.id} value={c.id}>
@@ -80,7 +89,7 @@ export const QuickPayment = ({
       </label>
       <label className="field">
         <span>Сумма, ₽</span>
-        <input className="input" type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <input className="input" type="number" min={0} value={amount} onChange={(e) => setAmountEdit(e.target.value)} />
       </label>
       <div className="row" style={{ gap: '0.5rem' }}>
         <button type="submit" className="btn btn-primary" disabled={busy}>

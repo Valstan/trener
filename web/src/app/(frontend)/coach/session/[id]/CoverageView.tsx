@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import type { CoverageResult, CoverageScreen } from '@/lib/coverage'
 import { coverageScreen, coverageVerdict } from '@/lib/coverage'
 import type { RsvpSummary } from '@/lib/rsvp'
+import { liveOverSnapshot } from '@/lib/clientSnapshot'
 
 type Change = { title: string; lines: string[] } | null
 
@@ -34,8 +35,13 @@ export const CoverageView = ({
   change: Change
   initial: CoverageResult
 }) => {
-  const [cov, setCov] = useState<CoverageResult>(initial)
+  // Покрытие — СЕРВЕРНЫЙ снимок (пропс) + живой опрос. Раньше снимок копировался в
+  // состояние на первом рендере, а состояние при router.refresh() не перечитывается
+  // (поведение прежнее: живой опрос всё равно приводит цифры к актуальным за 15 с).
+  const [live, setLive] = useState<CoverageResult | null>(null)
   const [refreshing, setRefreshing] = useState(false)
+
+  const cov = liveOverSnapshot(live, initial)
 
   const refresh = useCallback(async () => {
     setRefreshing(true)
@@ -43,7 +49,7 @@ export const CoverageView = ({
       const res = await fetch(`/coach/coverage?sessionId=${sessionId}`)
       const data = (await res.json()) as { ok?: boolean } & CoverageResult
       if (res.ok && data.ok)
-        setCov({ wave: data.wave, summary: data.summary, unreachable: data.unreachable, rsvp: data.rsvp })
+        setLive({ wave: data.wave, summary: data.summary, unreachable: data.unreachable, rsvp: data.rsvp })
     } catch (err) {
       // Не молча: без этого отсутствие живого эндпоинта было не видно НИКОМУ —
       // экран стоял на старых цифрах и выглядел живым (промт КАРМАНА #523).
