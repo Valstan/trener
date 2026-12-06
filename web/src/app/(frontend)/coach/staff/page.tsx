@@ -9,6 +9,7 @@ import React from 'react'
 import { adminBranchId, isFullOwner, isPending } from '@/access/roles'
 import { loadOwnerBranch } from '@/lib/ownerBranch'
 import { relId } from '@/lib/relId'
+import { userLabel } from '@/lib/userLabel'
 
 import { AppShell, staffTabs } from '../../components/AppShell'
 import { BranchSwitcher } from '../../components/BranchSwitcher'
@@ -107,7 +108,7 @@ const StaffPage = async () => {
           {staff.docs.map((s) => (
             <article key={s.id} className="card stack-sm">
               <div className="row-between" style={{ alignItems: 'baseline', gap: '0.5rem' }}>
-                <strong>{s.name || s.email}</strong>
+                <strong>{userLabel(s)}</strong>
                 <span className="muted small">
                   {(Array.isArray(s.roles) ? s.roles : []).map((r) => ROLE_LABEL[r] ?? r).join(', ')}
                 </span>

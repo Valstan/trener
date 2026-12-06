@@ -8,6 +8,7 @@ import type { Group, User } from '@/payload-types'
 import { hasRole } from '@/access/roles'
 import { loadOwnerBranch } from '@/lib/ownerBranch'
 import { relId } from '@/lib/relId'
+import { userLabel } from '@/lib/userLabel'
 
 import { AppShell, staffTabs } from '../../components/AppShell'
 import { BranchSwitcher } from '../../components/BranchSwitcher'
@@ -83,7 +84,7 @@ const CoachQuestionsPage = async () => {
       id: q.id,
       status: q.status,
       groupName: groupNameById.get(relId(q.group) ?? -1) ?? null,
-      parentName: parent?.name || parent?.email || 'Родитель',
+      parentName: userLabel(parent, 'Родитель'),
       parentPhone: parent?.phone ?? null,
       body: q.body,
       createdAt: last?.createdAt ?? q.createdAt ?? null,

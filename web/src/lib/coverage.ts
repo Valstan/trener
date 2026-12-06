@@ -6,6 +6,7 @@ import { groupChildren } from '@/lib/groupChildren'
 import { scopeHasGroup } from '@/lib/groupScope'
 import { relId } from '@/lib/relId'
 import { summarizeRsvp, type RsvpSummary } from '@/lib/rsvp'
+import { userLabel } from '@/lib/userLabel'
 
 // Может ли пользователь видеть coverage этой сессии: владелец — любую; админ филиала —
 // сессии групп филиала; тренер — только своих групп (#015). Гейт владения для
@@ -239,7 +240,8 @@ export const loadCoverage = async (payload: Payload, session: TrainingSession): 
       : Promise.resolve<Player[]>([]),
   ])
 
-  const parentNameById = new Map(parents.map((p) => [p.id, p.name || p.email]))
+  // Подпись родителя — по канону (lib/userLabel.ts): имя, а если имени нет — почта.
+  const parentNameById = new Map(parents.map((p) => [p.id, userLabel(p)]))
   const playerNameById = new Map(players.map((p) => [p.id, p.name]))
 
   const entries: CoverageEntry[] = notifs.docs
