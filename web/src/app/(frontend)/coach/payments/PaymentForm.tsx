@@ -6,6 +6,7 @@ import React, { useState } from 'react'
 import { MAX_PAYMENT_NOTE } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
 import { readVerdict } from '@/lib/clientWrite'
+import { formatRuShortDate } from '@/lib/formatDate'
 
 // Форма записи оплаты (M8): ребёнок + «оплачено по» (+ с, сумма, заметка).
 // Продление = новая запись; таблица ниже показывает актуальное состояние.
@@ -70,7 +71,7 @@ export const PaymentForm = ({
         setNote('')
         // Подтверждение НЕ исчезает по таймеру: «мигнуло и пропало» не отвечает
         // на вопрос «я точно записал Иванова или отвлёкся?».
-        setDone(`${name} — оплачено по ${new Date(paidUntil).toLocaleDateString('ru-RU')}`)
+        setDone(`${name} — оплачено по ${formatRuShortDate(paidUntil)}`)
         router.refresh()
       } else {
         // Серверные причины («Оплачено с» позже, сумма) показываем как есть —

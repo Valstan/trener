@@ -5,6 +5,7 @@ import React, { useState } from 'react'
 
 import { serverChoice } from '@/lib/clientSnapshot'
 import { readVerdict } from '@/lib/clientWrite'
+import { formatRuShortDate } from '@/lib/formatDate'
 
 // «Записать оплату» прямо в нити диалога — главный UX-разрыв денежного контура:
 // бухгалтер читает «я оплатил 2500 вчера», видит статус ребёнка тут же, а чтобы
@@ -49,7 +50,7 @@ export const QuickPayment = ({
       const verdict = await readVerdict<{ ok?: boolean }>(res)
       if (verdict.ok && verdict.body?.ok) {
         const name = players.find((c) => c.id === playerId)?.name ?? 'ребёнок'
-        setDone(`${name} — оплачено по ${new Date(paidUntil).toLocaleDateString('ru-RU')}`)
+        setDone(`${name} — оплачено по ${formatRuShortDate(paidUntil)}`)
         setPaidUntil('')
         router.refresh()
       } else {

@@ -7,6 +7,7 @@ import { adminBranchId, isOwner, isPending } from '@/access/roles'
 import { authorLabel } from '@/lib/authorName'
 import { parseIdParam } from '@/lib/clientInput'
 import { feeForGroup } from '@/lib/fee'
+import { formatRuShortDate } from '@/lib/formatDate'
 import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { AppShell, staffTabs } from '../../../components/AppShell'
@@ -14,7 +15,7 @@ import { PaymentMessageForm } from '../../../components/PaymentMessageForm'
 import { QuickPayment } from './QuickPayment'
 
 export const dynamic = 'force-dynamic'
-const fmt = (value?: string | null) => value ? new Date(value).toLocaleDateString('ru-RU') : 'нет оплаты'
+const fmt = (value?: string | null) => (value ? formatRuShortDate(value) : 'нет оплаты')
 
 const Page = async ({ params }: { params: Promise<{ id: string }> }) => {
   const payload = await getPayload({ config }); const { user } = await payload.auth({ headers: await nextHeaders() })

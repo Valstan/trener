@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { readVerdict } from '@/lib/clientWrite'
+import { formatRuShortDate } from '@/lib/formatDate'
 
 // Детская заявка в инбоксе владельца.
 //   owner_review  → поиск родителя (серверный, вместо выпадашки на 1000 строк) +
@@ -85,7 +86,7 @@ export const ChildRequestCard = ({
     <article className="card stack-sm">
       <strong>{request.childName}</strong>
       <span className="muted small">
-        Дата рождения: {new Date(request.dateOfBirth).toLocaleDateString('ru-RU')} · Указанный родитель:{' '}
+        Дата рождения: {formatRuShortDate(request.dateOfBirth)} · Указанный родитель:{' '}
         {request.parentName}
       </span>
 

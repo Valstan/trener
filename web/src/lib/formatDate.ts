@@ -1,6 +1,6 @@
 // КАНОН «показать дату в интерфейсе» (ADR-0011: одно правило — одно место).
 //
-// Два правила, и у каждого были копии в других файлах:
+// Правил было четыре, и у каждого были копии в других файлах:
 //
 //   • formatRuDate — дата без времени («1 июля 2026 г.»): копии были в
 //     app/(frontend)/coach/payments/page.tsx, app/(frontend)/parent/payments/page.tsx и
@@ -23,21 +23,37 @@
 // внешнего поведения (устройство в другой зоне увидит другое время), а решение об
 // этом — за владельцем (docs/PENDING_FOLLOWUPS.md).
 //
-// ⚠️ Короткая дата (`toLocaleDateString('ru-RU')` без опций) — это ОТДЕЛЬНОЕ правило
-// (другой вид: «01.07.2026»), и оно тоже в нескольких местах. Сводить его — изменение
-// поведения на пустом значении (сейчас там «Invalid Date» на экране), поэтому оно
-// оставлено как есть → docs/PENDING_FOLLOWUPS.md.
+// ПРОМТ КАРМАНА #1420 (безопасное обслуживание). Три вида даты, которых в каноне не
+// было, жили ВОСЕМЬЮ копиями по экранам — и копии расходились:
 //
-// ⚠️ Дата СО ВРЕМЕНЕМ — копии этого правила тоже не побайтно одинаковы (найдено при
-// разведке нити #1374, 05.12). Гейт lib/canonRules.gates.test.ts ловит только ТОЧНУЮ
-// строку опций канона, поэтому эти две формы прошли мимо:
-//   • app/(frontend)/match/[id]/page.tsx — `toLocaleString('ru-RU')` без опций
-//     («01.07.2026, 18:00:00»);
-//   • app/(frontend)/child/page.tsx — `toLocaleString('ru-RU', { …, month: 'short', … })`
-//     («1 июл., 18:00»).
-// Зона времени у них, как и у канона, — зона устройства: расходится ВИД, а не смысл.
-// Сведение — изменение внешнего поведения (вид даты на экране), то есть решение
-// владельца → docs/PENDING_FOLLOWUPS.md (пункт «Даты на экранах…»).
+//   • короткая дата (`toLocaleDateString('ru-RU')` без опций → «01.07.2026») —
+//     6 мест: app/(frontend)/account/ChildApprovalRequests.tsx,
+//     app/(frontend)/coach/requests/ChildRequestCard.tsx,
+//     app/(frontend)/coach/legal/page.tsx,
+//     app/(frontend)/coach/payments/PaymentForm.tsx,
+//     app/(frontend)/coach/payment-chats/[id]/page.tsx,
+//     app/(frontend)/coach/payment-chats/[id]/QuickPayment.tsx;
+//   • дата со временем полной формой (`toLocaleString('ru-RU')` без опций →
+//     «01.07.2026, 18:00:00») — 1 место: app/(frontend)/match/[id]/page.tsx;
+//   • дата со временем коротким месяцем (`toLocaleString('ru-RU', { month: 'short'… })`
+//     → «1 июл., 18:00») — 1 место: app/(frontend)/child/page.tsx (там правило жило
+//     ещё и СВОЕЙ строкой `const date = (iso) => …` прямо в экране).
+//
+// Гейт lib/canonRules.gates.test.ts ловил только ТОЧНУЮ строку опций канона, поэтому
+// эти восемь форм прошли мимо — и вернуть копию было нельзя. Теперь ловит гейт
+// lib/formatDate.gates.test.ts: любое форматирование даты вне канона.
+//
+// ЧТО ИЗМЕНИЛОСЬ В ВИДЕ. Вид даты — ТОТ ЖЕ, что был (та же опция локали, та же зона
+// устройства, та же разборка значения). Изменилось ОДНО: на пустом или неразбираемом
+// значении вместо мусора на экране («Invalid Date», а на `null` — «01.01.1970, 00:00:00»)
+// показывается тот же прочерк, что и у давно канонизированной длинной даты. Это
+// необработанный край: значение на экране не «прочиталось», а превратилось в текст
+// прочитаться неудачно. Правило прежнее — «показать дату в интерфейсе», — оно просто
+// теперь одно и оно не врёт на мусоре.
+//
+// ЗОНА ВРЕМЕНИ — по-прежнему зона УСТРОЙСТВА (решение владельца не принято:
+// docs/PENDING_FOLLOWUPS.md, пункт «Даты на экранах…»). Время школы (Europe/Moscow) —
+// отдельное правило, web/src/lib/notifications/describe.ts.
 
 /** Дата без времени: «1 июля 2026 г.». Пустое/мусор — прочерк. */
 export const formatRuDate = (iso: string | null | undefined): string => {
@@ -48,6 +64,13 @@ export const formatRuDate = (iso: string | null | undefined): string => {
     : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+/** Короткая дата: «01.07.2026». Пустое/мусор — прочерк. */
+export const formatRuShortDate = (iso: string | null | undefined): string => {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('ru-RU')
+}
+
 /** Дата со временем: «1 июля, 18:00». Пустое/мусор — пустая строка. */
 export const formatRuDateTime = (iso: string | null | undefined): string => {
   if (!iso) return ''
@@ -55,6 +78,28 @@ export const formatRuDateTime = (iso: string | null | undefined): string => {
   return Number.isNaN(d.getTime())
     ? ''
     : d.toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+}
+
+/**
+ * Дата со временем полной формой: «01.07.2026, 18:00:00».
+ * Пустое/мусор — пустая строка.
+ */
+export const formatRuDateTimeSeconds = (iso: string | null | undefined): string => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('ru-RU')
+}
+
+/**
+ * Дата со временем коротким месяцем: «1 июл., 18:00».
+ * Пустое/мусор — пустая строка.
+ */
+export const formatRuDateTimeShortMonth = (iso: string | null | undefined): string => {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime())
+    ? ''
+    : d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 /**
