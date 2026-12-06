@@ -44,6 +44,11 @@ export const POST = async (req: Request): Promise<Response> => {
     if (raw) await sendInviteAcceptEmail(payload, email.trim().toLowerCase(), raw, preview.playerName)
   } catch (err) {
     console.error('[auth/accept-invite]', err)
+    // Сбой САМОГО сервера — это не «приглашения нет»: письмо не отправлено, а
+    // нейтральный ответ 200 заставил бы клиент обещать ссылку, которой не
+    // будет (промт КАРМАНА #1399). Ответ 500 ничего не выдаёт про приглашение:
+    // он зависит только от состояния сервера.
+    return NextResponse.json({ ok: false }, { status: 500 })
   }
 
   return generic

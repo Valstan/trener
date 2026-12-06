@@ -2,26 +2,37 @@
 
 import React, { useState } from 'react'
 
+import { acceptInviteByEmail } from '@/lib/clientWrite'
+
 // Форма приёма приглашения: родитель вводит email → /auth/accept-invite. Ответ
-// нейтральный (анти-enumeration), поэтому после отправки показываем «проверьте почту».
+// нейтральный (анти-enumeration), поэтому после успешной отправки показываем
+// «проверьте почту».
+//
+// Ответ сервера СМОТРИМ (промт КАРМАНА #1399). Раньше стоял голый
+// `await fetch(...)` без проверки кода ответа, и отказ выглядел как «ссылка
+// отправлена»: 429 (лимит частоты: 5 accept-invite в час) — письма не будет, а
+// экран обещал; обрыв сети — запрос не ушёл, экран всё равно обещал.
 export const JoinForm = ({ token }: { token: string }) => {
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLoading(true)
-    try {
-      await fetch('/auth/accept-invite', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, email }),
-      })
-    } catch {
-      // best-effort — нейтральный экран ниже в любом случае
+    setError('')
+    const verdict = await acceptInviteByEmail(token, email)
+    if (verdict.status === 429) {
+      setError('Слишком много попыток. Попробуйте позже.')
+    } else if (verdict.status === 0) {
+      setError('Не удалось отправить ссылку. Проверьте связь и попробуйте ещё раз.')
+    } else if (!verdict.ok) {
+      setError('Не удалось отправить ссылку. Попробуйте позже.')
+    } else {
+      // Нейтральный экран: существование приглашения по ответу не выводится.
+      setSent(true)
     }
-    setSent(true)
     setLoading(false)
   }
 
@@ -59,6 +70,11 @@ export const JoinForm = ({ token }: { token: string }) => {
       <button type="submit" disabled={loading} className="btn btn-primary btn-block">
         {loading ? 'Отправляем…' : 'Получить ссылку для входа'}
       </button>
+      {error && (
+        <p className="error-text" style={{ margin: 0, textAlign: 'center' }}>
+          {error}
+        </p>
+      )}
     </form>
   )
 }

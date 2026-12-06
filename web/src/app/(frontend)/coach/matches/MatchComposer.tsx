@@ -13,6 +13,7 @@ import {
 } from '@/lib/matches'
 import { MAX_MATCH_LOCATION, MAX_MATCH_NOTE, MAX_MATCH_OPPONENT } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
+import { readVerdict } from '@/lib/clientWrite'
 
 type GroupOption = { id: number; name: string }
 
@@ -95,8 +96,8 @@ export const MatchComposer = ({
           note: note.trim() || undefined,
         }),
       })
-      const data = (await res.json()) as { ok?: boolean; error?: string }
-      if (res.ok && data.ok) {
+      const verdict = await readVerdict<{ ok?: boolean }>(res)
+      if (verdict.ok && verdict.body?.ok) {
         setOpponent('')
         setMatchDate('')
         setHomeAway('home')
@@ -109,8 +110,9 @@ export const MatchComposer = ({
         router.refresh()
         setTimeout(() => setDone(false), 2500)
       } else {
-        // Сервер мог прислать осмысленный текст (например, лимит демо D-029).
-        setError(data.error || 'Не удалось сохранить. Попробуйте ещё раз.')
+        // Причина отказа — по канону (lib/clientWrite.ts): сервер мог прислать
+        // осмысленный текст (например, лимит демо D-029).
+        setError(verdict.reason ?? 'Не удалось сохранить. Попробуйте ещё раз.')
       }
     } catch {
       setError('Не удалось сохранить. Попробуйте ещё раз.')

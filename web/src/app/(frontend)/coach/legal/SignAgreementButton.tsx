@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { readVerdict } from '@/lib/clientWrite'
+
 // Подписание договора поручения уполномоченным представителем школы. Чекбокс не
 // предзаполнен (осознанный акт, как у согласия родителя); сервер пишет журнальную
 // запись с hash версии и снапшотом реквизитов.
@@ -21,12 +23,12 @@ export const SignAgreementButton = ({ branchId }: { branchId: number }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ branchId }),
       })
-      const data = (await res.json().catch(() => null)) as { error?: string } | null
-      if (res.ok) {
+      const verdict = await readVerdict(res)
+      if (verdict.ok) {
         router.refresh()
         return
       }
-      setError(data?.error ?? 'Не удалось подписать — попробуйте ещё раз.')
+      setError(verdict.reason ?? 'Не удалось подписать — попробуйте ещё раз.')
     } catch {
       setError('Не удалось подписать — попробуйте ещё раз.')
     }

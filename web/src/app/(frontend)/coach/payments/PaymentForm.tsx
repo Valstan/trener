@@ -5,6 +5,7 @@ import React, { useState } from 'react'
 
 import { MAX_PAYMENT_NOTE } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
+import { readVerdict } from '@/lib/clientWrite'
 
 // Форма записи оплаты (M8): ребёнок + «оплачено по» (+ с, сумма, заметка).
 // Продление = новая запись; таблица ниже показывает актуальное состояние.
@@ -58,8 +59,8 @@ export const PaymentForm = ({
           note: note || undefined,
         }),
       })
-      const data = (await res.json()) as { ok?: boolean; error?: string }
-      if (res.ok && data.ok) {
+      const verdict = await readVerdict<{ ok?: boolean }>(res)
+      if (verdict.ok && verdict.body?.ok) {
         const name = players.find((p) => p.id === playerId)?.name ?? 'ребёнок'
         setPaidFrom('')
         setPaidUntil('')
@@ -72,8 +73,9 @@ export const PaymentForm = ({
         setDone(`${name} — оплачено по ${new Date(paidUntil).toLocaleDateString('ru-RU')}`)
         router.refresh()
       } else {
-        // Серверные причины («Оплачено с» позже, сумма) показываем как есть.
-        setError(data.error ?? 'Не удалось сохранить. Попробуйте ещё раз.')
+        // Серверные причины («Оплачено с» позже, сумма) показываем как есть —
+        // по канону (lib/clientWrite.ts).
+        setError(verdict.reason ?? 'Не удалось сохранить. Попробуйте ещё раз.')
       }
     } catch {
       setError('Не удалось сохранить. Попробуйте ещё раз.')

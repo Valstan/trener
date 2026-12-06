@@ -4,6 +4,7 @@ import React, { useState } from 'react'
 
 import { MAX_QUESTION_BODY } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
+import { readVerdict } from '@/lib/clientWrite'
 
 type GroupOption = { id: number; name: string }
 
@@ -36,14 +37,15 @@ export const QuestionForm = ({ groups }: { groups: GroupOption[] }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ groupId, body: body.trim() }),
       })
-      const data = (await res.json()) as { ok?: boolean; error?: string }
-      if (res.ok && data.ok) {
+      const verdict = await readVerdict<{ ok?: boolean }>(res)
+      if (verdict.ok && verdict.body?.ok) {
         setBody('')
         setDone(true)
         setTimeout(() => setDone(false), 3000)
       } else {
-        // Сервер мог прислать осмысленный текст (например, лимит демо D-029).
-        setError(data.error || 'Не удалось отправить. Попробуйте ещё раз.')
+        // Причина отказа — по канону (lib/clientWrite.ts): сервер мог прислать
+        // осмысленный текст (например, лимит демо D-029).
+        setError(verdict.reason ?? 'Не удалось отправить. Попробуйте ещё раз.')
       }
     } catch {
       setError('Не удалось отправить. Попробуйте ещё раз.')

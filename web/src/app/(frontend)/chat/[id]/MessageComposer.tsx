@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { MAX_CHAT_MESSAGE_BODY } from '@/lib/clientText'
+import { readVerdict } from '@/lib/clientWrite'
 
 // Форма реплики в тему (M9). Отправка — по кнопке; Enter переносит строку, а не шлёт:
 // на телефоне отправка по Enter обрывает сообщение на середине мысли чаще, чем помогает.
@@ -24,15 +25,16 @@ export const MessageComposer = ({ topicId }: { topicId: number }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topicId, body }),
       })
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; reason?: string; error?: string }
-      if (res.ok && data.ok) {
+      const verdict = await readVerdict<{ ok?: boolean; reason?: string }>(res)
+      if (verdict.ok && verdict.body?.ok) {
         setBody('')
         router.refresh()
-      } else if (data.reason === 'closed') {
+      } else if (verdict.body?.reason === 'closed') {
         setError('Тему закрыли, пока вы писали. Обновите страницу.')
       } else {
-        // Сервер мог прислать осмысленный текст (например, лимит демо D-029).
-        setError(data.error || 'Не удалось отправить. Попробуйте ещё раз.')
+        // Причина отказа — по канону (lib/clientWrite.ts): сервер мог прислать
+        // осмысленный текст (например, лимит демо D-029).
+        setError(verdict.reason ?? 'Не удалось отправить. Попробуйте ещё раз.')
       }
     } catch {
       setError('Не удалось отправить. Попробуйте ещё раз.')

@@ -5,6 +5,7 @@ import React, { useState } from 'react'
 
 import { MAX_CHAT_TOPIC_TITLE } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
+import { readVerdict } from '@/lib/clientWrite'
 
 type Option = { id: number; name: string }
 
@@ -28,9 +29,10 @@ export const TopicComposer = ({ groups, branches, canSchool }: { groups: Option[
   return <form className="stack-sm card" style={{ marginBottom: '1rem' }} onSubmit={async (event) => {
     event.preventDefault(); setBusy(true); setError('')
     const response = await fetch('/chat/topic', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope, groupId, branchId, room, title }) })
-    const data = await response.json().catch(() => ({})) as { id?: number; error?: string }
-    // Сервер мог прислать осмысленный текст (например, лимит демо D-029).
-    if (response.ok && data.id) router.push(`/chat/${data.id}`); else { setError(data.error || 'Не удалось создать чат.'); setBusy(false) }
+    const verdict = await readVerdict<{ id?: number }>(response)
+    // Причина отказа — по канону (lib/clientWrite.ts): сервер мог прислать
+    // осмысленный текст (например, лимит демо D-029).
+    if (verdict.ok && verdict.body?.id) router.push(`/chat/${verdict.body.id}`); else { setError(verdict.reason ?? 'Не удалось создать чат.'); setBusy(false) }
   }}>
     <div className="field"><label htmlFor="chat-scope">Кто видит чат</label><select id="chat-scope" className="select" value={scope} onChange={(event) => { const value = event.target.value as typeof scope; setScope(value); if (value !== 'group') setRoom('adults') }}>
       <option value="group">Одна группа</option>{branches.length > 0 && <option value="branch">Весь филиал</option>}{canSchool && <option value="school">Вся школа</option>}

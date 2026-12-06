@@ -6,6 +6,7 @@ import React, { useMemo, useState } from 'react'
 import { MAX_OCCURRENCES, WEEKDAY_LABELS, expandWeekly } from '@/lib/repeatSchedule'
 import { MAX_SESSION_LOCATION, MAX_SESSION_NOTE } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
+import { readVerdict } from '@/lib/clientWrite'
 
 type GroupOption = { id: number; name: string }
 
@@ -98,9 +99,9 @@ export const SessionComposer = ({ groups }: { groups: GroupOption[] }) => {
           note: note.trim() || undefined,
         }),
       })
-      const data = (await res.json()) as { ok?: boolean; created?: number; error?: string }
-      if (res.ok && data.ok) {
-        const n = data.created ?? 1
+      const verdict = await readVerdict<{ ok?: boolean; created?: number }>(res)
+      if (verdict.ok && verdict.body?.ok) {
+        const n = verdict.body.created ?? 1
         setStartDate('')
         setEndDate('')
         setLocation('')
@@ -112,8 +113,9 @@ export const SessionComposer = ({ groups }: { groups: GroupOption[] }) => {
         router.refresh()
         setTimeout(() => setDone(''), 3500)
       } else {
-        // Сервер мог прислать осмысленный текст (например, лимит демо D-029).
-        setError(data.error || 'Не удалось сохранить. Попробуйте ещё раз.')
+        // Причина отказа — по канону (lib/clientWrite.ts): сервер мог прислать
+        // осмысленный текст (например, лимит демо D-029).
+        setError(verdict.reason ?? 'Не удалось сохранить. Попробуйте ещё раз.')
       }
     } catch {
       setError('Не удалось сохранить. Попробуйте ещё раз.')
