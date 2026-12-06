@@ -24,7 +24,6 @@ const COACHES_HOME = 'lib/coaches.ts'
 const CLEANUP_HOME = 'hooks/cleanupRelations.ts'
 const SERVER_BASE_HOME = 'lib/serverBase.ts'
 const EMAIL_ADDRESS_HOME = 'lib/emailAddress.ts'
-const FORMAT_DATE_HOME = 'lib/formatDate.ts'
 const SITE_URL_HOME = 'lib/site.ts'
 const OWNERS_HOME = 'lib/push/owners.ts'
 const PLAYER_BRANCH_HOME = 'lib/playerBranch.ts'
@@ -451,40 +450,17 @@ describe('канон правил — в одном месте (ADR-0011)', () =
     expect(offenders).toEqual([])
   })
 
-  it('формат даты определён ровно в одном месте — lib/formatDate.ts', () => {    const offenders = sources()
-      .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
-      .filter(({ code }) => /const\s+formatRuDate\b/.test(code))
-      .map(({ rel }) => rel)
-    expect(offenders).toEqual([])
-  })
-
-  it('инлайновой копии длинной даты нет (toLocaleDateString ru-RU с годом)', () => {
-    const offenders = prodSources()
-      .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
-      .filter(({ code }) =>
-        code.includes("toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })"),
-      )
-      .map(({ rel }) => rel)
-    expect(offenders).toEqual([])
-  })
-
-  it('формат даты со временем определён ровно в одном месте — lib/formatDate.ts', () => {
-    const offenders = sources()
-      .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
-      .filter(({ code }) => /const\s+formatRuDateTime\b/.test(code))
-      .map(({ rel }) => rel)
-    expect(offenders).toEqual([])
-  })
-
-  it('инлайновой копии даты со временем нет (toLocaleString ru-RU с часом и минутой)', () => {
-    const offenders = prodSources()
-      .filter(({ rel }) => rel !== FORMAT_DATE_HOME)
-      .filter(({ code }) =>
-        code.includes("toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })"),
-      )
-      .map(({ rel }) => rel)
-    expect(offenders).toEqual([])
-  })
+  // ─── Правило «дата в интерфейсе» (промт КАРМАНА #1420) ───────────────────────
+  //
+  // Проверки на дату переехали в СВОЙ гейт — web/src/lib/formatDate.gates.test.ts.
+  //
+  // Почему: прежние проверки здесь ловили только ТОЧНУЮ строку опций канона
+  // (`toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })`),
+  // а «показать дату» в проекте было написано ОДИННАДЦАТЬЮ формами: короткая дата,
+  // дата со временем полной формой, дата со временем коротким месяцем — всё это
+  // проходило мимо, и восемь живых копий правила стояли по экранам. Гейт в своём
+  // файле ловит форматирование даты ВНЕ канона по существу (вызову), а не по
+  // подстроке опций, и держит явный список исключений с причиной по каждому.
 
   // ─── Правило «филиал ребёнка» (промт КАРМАНА #548) ───────────────────────────
   //

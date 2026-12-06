@@ -5,13 +5,12 @@ import { redirect } from 'next/navigation'
 import { getPayload } from 'payload'
 
 import { childGroupIds, isChild, isPending } from '@/access/roles'
+import { formatRuDateTimeShortMonth } from '@/lib/formatDate'
 import { relId } from '@/lib/relId'
 
 import { AppShell, CHILD_TABS } from '../components/AppShell'
 
 export const dynamic = 'force-dynamic'
-
-const date = (iso: string) => new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 const ChildPage = async () => {
   const payload = await getPayload({ config })
@@ -35,11 +34,11 @@ const ChildPage = async () => {
     <h2 className="section-title">Тренировки</h2>
     {sessions.docs.length === 0
       ? <p className="muted">Ближайших тренировок пока нет.</p>
-      : <div className="stack-sm">{sessions.docs.map((session) => <div className="card" key={session.id}><strong>{date(session.startDate)}</strong><div className="muted small">{session.status === 'cancelled' ? 'Отменена' : session.location ?? 'Место уточняется'}</div></div>)}</div>}
+      : <div className="stack-sm">{sessions.docs.map((session) => <div className="card" key={session.id}><strong>{formatRuDateTimeShortMonth(session.startDate)}</strong><div className="muted small">{session.status === 'cancelled' ? 'Отменена' : session.location ?? 'Место уточняется'}</div></div>)}</div>}
     <h2 className="section-title">Матчи</h2>
     {matches.docs.length === 0
       ? <p className="muted">Матчей пока нет.</p>
-      : <div className="stack-sm">{matches.docs.map((match) => <Link className="card" href={`/match/${match.id}`} key={match.id}><strong>{match.opponent}</strong><div className="muted small">{groupNames.get(relId(match.group) ?? -1)} · {date(match.matchDate)}</div><span className="small">Открыть матч и комментарии →</span></Link>)}</div>}
+      : <div className="stack-sm">{matches.docs.map((match) => <Link className="card" href={`/match/${match.id}`} key={match.id}><strong>{match.opponent}</strong><div className="muted small">{groupNames.get(relId(match.group) ?? -1)} · {formatRuDateTimeShortMonth(match.matchDate)}</div><span className="small">Открыть матч и комментарии →</span></Link>)}</div>}
     <h2 className="section-title">Объявления</h2>
     {announcements.docs.length === 0
       ? <p className="muted">Объявлений пока нет.</p>

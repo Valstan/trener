@@ -7,6 +7,7 @@ import React from 'react'
 
 import { adminBranchId, hasRole } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
+import { formatRuShortDate } from '@/lib/formatDate'
 import { activeDocument, renderLegalBody, requisitesComplete } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
 
@@ -99,7 +100,7 @@ const LegalPage = async ({ searchParams }: { searchParams: Promise<{ branch?: st
               {selected.processorAgreementSignedAt ? (
                 <p className="success-text">
                   ✓ Подписан{' '}
-                  {new Date(selected.processorAgreementSignedAt).toLocaleDateString('ru-RU')} — филиал
+                  {formatRuShortDate(selected.processorAgreementSignedAt)} — филиал
                   может принимать согласия родителей.
                 </p>
               ) : (

@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { formatRuShortDate } from '@/lib/formatDate'
+
 // Подтверждение ребёнком заявки родителя (бэклог п.10): код ответа сервера
 // проверяется — 403/404/409 показываются текстом, а не выглядят успехом.
 export const ChildApprovalRequests = ({
@@ -46,7 +48,7 @@ export const ChildApprovalRequests = ({
           <article className="card stack-sm" key={request.id}>
             <strong>{request.childName}</strong>
             <span className="muted small">
-              Дата рождения: {new Date(request.dateOfBirth).toLocaleDateString('ru-RU')}
+              Дата рождения: {formatRuShortDate(request.dateOfBirth)}
             </span>
             <div className="row">
               <button
