@@ -15,6 +15,7 @@ import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { sumAmounts } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
 import { STATUS_VIEW, subscriptionStatus } from '@/lib/subscriptionStatus'
+import { userLabel } from '@/lib/userLabel'
 
 import { AppShell, staffTabs } from '../../../../components/AppShell'
 
@@ -82,7 +83,7 @@ const PlayerPaymentsPage = async ({ params }: { params: Promise<{ id: string }> 
   const recorders = recorderIds.length
     ? await payload.find({ collection: 'users', where: { id: { in: recorderIds } }, depth: 0, limit: 100, pagination: false, overrideAccess: true })
     : { docs: [] }
-  const recorderName = new Map(recorders.docs.map((u) => [u.id, u.name || u.email]))
+  const recorderName = new Map(recorders.docs.map((u) => [u.id, userLabel(u)]))
 
   const total = sumAmounts(subs.docs)
   const status = subscriptionStatus(subs.docs[0]?.paidUntil, new Date())

@@ -5,6 +5,7 @@ import React, { useState } from 'react'
 
 import { serverChoice } from '@/lib/clientSnapshot'
 import { readVerdict } from '@/lib/clientWrite'
+import { userLabel } from '@/lib/userLabel'
 
 // Решение по взрослой заявке: роль берётся из requestedRole (владелец её не меняет),
 // филиал выбирает владелец. Отклонение удаляет applicant-аккаунт (подтверждение).
@@ -46,7 +47,7 @@ export const AdultRequestRow = ({
   return (
     <article className="card stack-sm">
       <div className="row-between">
-        <strong>{request.name || request.email}</strong>
+        <strong>{userLabel(request)}</strong>
         <span className="badge">{ROLE_LABEL[request.requestedRole] ?? request.requestedRole}</span>
       </div>
       <span className="muted small">{request.email}</span>

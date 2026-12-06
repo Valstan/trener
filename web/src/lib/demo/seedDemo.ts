@@ -34,6 +34,7 @@ import type { Payload } from 'payload'
 import { branchGroupIds } from '@/access/roles'
 
 import { DEMO_BRANCH_NAME, DEMO_EMAILS } from './constants'
+import { authorNameOf } from '../authorName'
 import { CONSENT_POLICY_VERSION } from '../consent'
 import { groupChildren } from '../groupChildren'
 
@@ -630,7 +631,7 @@ export const seedDemo = async (
         match: matchId,
         group: groupId,
         author: author.id,
-        authorName: author.name || author.email,
+        authorName: authorNameOf(author, author.email),
         authorRole: role,
         body,
       },
@@ -665,7 +666,7 @@ export const seedDemo = async (
         group: g2016.id,
         room: 'adults',
         author: author.id,
-        authorName: author.name || author.email,
+        authorName: authorNameOf(author, author.email),
         authorRole: role,
         body,
         createdAt: when,
@@ -734,7 +735,7 @@ export const seedDemo = async (
     data: {
       thread: thread.id,
       author: dParent.id,
-      authorName: dParent.name || dParent.email,
+      authorName: authorNameOf(dParent, dParent.email),
       authorRole: 'parent',
       body: 'Здравствуйте! Перевела за Тимура сегодня, чек прикладываю на почту.',
     },
@@ -745,7 +746,7 @@ export const seedDemo = async (
     data: {
       thread: thread.id,
       author: dOwner.id,
-      authorName: dOwner.name || dOwner.email,
+      authorName: authorNameOf(dOwner, dOwner.email),
       authorRole: 'staff',
       body: 'Спасибо, оплату получили, абонемент продлён.',
     },

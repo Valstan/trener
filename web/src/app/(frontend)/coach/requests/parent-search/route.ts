@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { isFullOwner } from '@/access/roles'
 import { relId } from '@/lib/relId'
+import { userLabel } from '@/lib/userLabel'
 
 // GET ?q=<строка> → до 20 подтверждённых родителей по подстроке имени/email.
 // Замена выпадашки на 1000 строк в назначении детской заявки: владелец, выбирающий
@@ -46,7 +47,7 @@ export const GET = async (req: Request): Promise<Response> => {
         const branchId = relId(p.branch)
         return {
           id: p.id,
-          name: p.name || p.email,
+          name: userLabel(p),
           branch: branchId != null ? (branchNames.get(Number(branchId)) ?? `Филиал #${branchId}`) : null,
         }
       }),

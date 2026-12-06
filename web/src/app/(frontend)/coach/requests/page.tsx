@@ -6,6 +6,7 @@ import React from 'react'
 
 import { adminBranchId, isFullOwner, isOwner } from '@/access/roles'
 import { relId } from '@/lib/relId'
+import { userLabel } from '@/lib/userLabel'
 
 import { AppShell, staffTabs } from '../../components/AppShell'
 import { AdultRequestRow } from './AdultRequestRow'
@@ -103,7 +104,7 @@ const RequestsPage = async () => {
             const proposed = r.proposedParent
             const proposedParentName =
               typeof proposed === 'object' && proposed !== null
-                ? (proposed.name ?? proposed.email ?? `#${relId(proposed)}`)
+                ? userLabel(proposed, `#${relId(proposed)}`)
                 : proposed != null
                   ? `#${proposed}`
                   : null

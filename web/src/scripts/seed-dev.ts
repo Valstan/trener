@@ -22,6 +22,7 @@
 import { getPayload } from 'payload'
 
 import config from '../payload.config'
+import { authorNameOf } from '../lib/authorName'
 import { createLoginToken } from '../lib/auth/magicLink'
 import { CONSENT_POLICY_VERSION } from '../lib/consent'
 import { serverBase } from '../lib/serverBase'
@@ -613,7 +614,7 @@ if (existingTopics.totalDocs === 0) {
         group: gSenior.id,
         room: 'adults',
         author: author.id,
-        authorName: author.name || author.email,
+        authorName: authorNameOf(author, author.email),
         authorRole: role,
         body,
         createdAt: when,
