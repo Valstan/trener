@@ -11,6 +11,7 @@ import {
   parseMatchScore,
   parseScorerGoals,
 } from '@/lib/matches'
+import { readVerdict } from '@/lib/clientWrite'
 
 // Форма «внести результат» под карточкой будущего матча (п.10): счёт + авторы голов →
 // POST /coach/match/result. Свёрнута в кнопку, чтобы расписание не пестрело формами.
@@ -54,12 +55,13 @@ export const ResultEntry = ({ matchId, players }: { matchId: number; players: Pl
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ matchId, scoreOur, scoreOpponent, scorers }),
       })
-      const data = (await res.json()) as { ok?: boolean; error?: string }
-      if (res.ok && data.ok) {
+      const verdict = await readVerdict<{ ok?: boolean }>(res)
+      if (verdict.ok && verdict.body?.ok) {
         router.refresh() // матч уедет из «предстоящих» в «сыгранные»
       } else {
-        // Причина от сервера — если есть («Счёт матча — от 0 до 999» и т.п.).
-        setError(data.error ?? 'Не удалось сохранить. Попробуйте ещё раз.')
+        // Причина от сервера — если есть («Счёт матча — от 0 до 999» и т.п.) —
+        // по канону (lib/clientWrite.ts).
+        setError(verdict.reason ?? 'Не удалось сохранить. Попробуйте ещё раз.')
       }
     } catch {
       setError('Не удалось сохранить. Попробуйте ещё раз.')

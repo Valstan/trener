@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { serverChoice } from '@/lib/clientSnapshot'
+import { readVerdict } from '@/lib/clientWrite'
 
 // Решение по взрослой заявке: роль берётся из requestedRole (владелец её не меняет),
 // филиал выбирает владелец. Отклонение удаляет applicant-аккаунт (подтверждение).
@@ -33,11 +34,11 @@ export const AdultRequestRow = ({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'adult', id: request.id, action, branchId }),
     })
-    if (res.ok) {
+    const verdict = await readVerdict(res)
+    if (verdict.ok) {
       router.refresh()
     } else {
-      const data = (await res.json().catch(() => null)) as { error?: string } | null
-      setError(data?.error ?? 'Не удалось сохранить — попробуйте ещё раз.')
+      setError(verdict.reason ?? 'Не удалось сохранить — попробуйте ещё раз.')
       setBusy(false)
     }
   }

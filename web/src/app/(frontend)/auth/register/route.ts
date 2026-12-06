@@ -27,6 +27,13 @@ export const POST = async (req: Request): Promise<Response> => {
     if (!found.docs.length) await payload.create({ collection: 'users', data: { email, password: generateRawToken(), roles: ['applicant'], status: 'pending' }, overrideAccess: true })
     const token = await createLoginToken(payload, email)
     if (token) await sendLoginEmail(payload, email, token)
-  } catch (error) { console.error('[auth/register]', error) }
+  } catch (error) {
+    console.error('[auth/register]', error)
+    // Сбой САМОГО сервера — это не «адреса нет»: письмо не отправлено, а
+    // нейтральный ответ 200 заставил бы клиент обещать ссылку, которой не
+    // будет (промт КАРМАНА #1399). Ответ 500 ничего не выдаёт про адрес: он
+    // зависит только от состояния сервера.
+    return NextResponse.json({ ok: false }, { status: 500 })
+  }
   return generic
 }

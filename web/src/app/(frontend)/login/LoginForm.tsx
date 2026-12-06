@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react'
 
+import { registerByEmail, requestLoginLink } from '@/lib/clientWrite'
+
 // Вход по email: два режима — magic-link (ссылка на почту, по умолчанию) и пароль
 // (для тех, кто задал постоянный пароль в «Аккаунте»). Переключаются ссылкой.
 //
@@ -21,15 +23,33 @@ export const LoginForm = ({ initialMode = 'link' }: { initialMode?: Mode }) => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // Ссылка для входа — по канону (lib/clientWrite.ts): отправка и ВЕРДИКТ
+  // сервера в одном месте.
+  //
+  // Ответ сервера СМОТРИМ (промт КАРМАНА #1399). Раньше стоял голый
+  // `await fetch(...)` без проверки кода ответа, и любой отказ выглядел как
+  // «письмо отправлено»: 429 (лимит частоты: 5 запросов на 15 минут / на час) —
+  // письма не будет, а экран обещал; обрыв сети — запрос не ушёл, экран всё
+  // равно обещал.
+  //
+  // Anti-enumeration сохранён: на ЛЮБОЙ ответ сервера по 2xx показывается
+  // нейтральный экран («проверьте почту») — существование адреса по ответу не
+  // выводится. Наружу выходит только то, что и так не зависит от адреса:
+  // лимит частоты (считается по адресу клиента) и отказ самого сервера.
   const requestLink = async () => {
-    try {
-      await fetch(mode === 'register' ? '/auth/register' : '/auth/request-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      })
-    } catch {
-      // best-effort: даже при сетевой ошибке показываем нейтральный экран
+    const verdict =
+      mode === 'register' ? await registerByEmail(email) : await requestLoginLink(email)
+    if (verdict.status === 429) {
+      setError('Слишком много попыток. Попробуйте позже.')
+      return
+    }
+    if (verdict.status === 0) {
+      setError('Не удалось отправить письмо. Проверьте связь и попробуйте ещё раз.')
+      return
+    }
+    if (!verdict.ok) {
+      setError('Не удалось отправить письмо. Попробуйте позже.')
+      return
     }
     setSent(true)
   }

@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
+import { readVerdict } from '@/lib/clientWrite'
+
 // Детская заявка в инбоксе владельца.
 //   owner_review  → поиск родителя (серверный, вместо выпадашки на 1000 строк) +
 //                   «Отправить родителю» / «Отклонить»; ошибки сервера показываются.
@@ -54,11 +56,11 @@ export const ChildRequestCard = ({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ requestId: request.id, parentId: selected }),
     })
-    if (res.ok) {
+    const verdict = await readVerdict(res)
+    if (verdict.ok) {
       router.refresh()
     } else {
-      const data = (await res.json().catch(() => null)) as { error?: string } | null
-      setError(data?.error ?? 'Не удалось отправить — попробуйте ещё раз.')
+      setError(verdict.reason ?? 'Не удалось отправить — попробуйте ещё раз.')
       setBusy(false)
     }
   }

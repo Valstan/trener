@@ -41,6 +41,11 @@ export const POST = async (req: Request): Promise<Response> => {
     if (raw) await sendLoginEmail(payload, email.trim().toLowerCase(), raw)
   } catch (err) {
     console.error('[auth/request-login]', err)
+    // Сбой САМОГО сервера — это не «адреса нет»: письмо не отправлено, а
+    // нейтральный ответ 200 заставил бы клиент обещать ссылку, которой не
+    // будет (промт КАРМАНА #1399). Ответ 500 ничего не выдаёт про адрес: он
+    // зависит только от состояния сервера, а не от того, существует адрес.
+    return NextResponse.json({ ok: false }, { status: 500 })
   }
 
   return generic

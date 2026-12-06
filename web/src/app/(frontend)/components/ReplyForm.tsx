@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { MAX_REPLY_BODY } from '@/lib/clientText'
+import { readVerdict } from '@/lib/clientWrite'
 
 // Форма реплики в нитке чата M4 (общая для тренера и родителя — различается только
 // action-эндпоинт). Status-машина формы как у composer'ов; на успехе router.refresh —
@@ -29,13 +30,14 @@ export const ReplyForm = ({ action, placeholder }: { action: string; placeholder
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ body: text }),
       })
-      const data = (await res.json()) as { ok?: boolean; error?: string }
-      if (res.ok && data.ok) {
+      const verdict = await readVerdict<{ ok?: boolean }>(res)
+      if (verdict.ok && verdict.body?.ok) {
         setBody('')
         router.refresh()
       } else {
-        // Сервер мог прислать осмысленный текст (например, лимит демо D-029).
-        setError(data.error || 'Не удалось отправить. Попробуйте ещё раз.')
+        // Причина отказа — по канону (lib/clientWrite.ts): сервер мог прислать
+        // осмысленный текст (например, лимит демо D-029).
+        setError(verdict.reason ?? 'Не удалось отправить. Попробуйте ещё раз.')
       }
     } catch {
       setError('Не удалось отправить. Попробуйте ещё раз.')

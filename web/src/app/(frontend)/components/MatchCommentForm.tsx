@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
 
 import { MAX_COMMENT_BODY } from '@/lib/clientText'
+import { readVerdict } from '@/lib/clientWrite'
 
 export const MatchCommentForm = ({ matchId }: { matchId: number }) => {
   const router = useRouter()
@@ -16,9 +17,10 @@ export const MatchCommentForm = ({ matchId }: { matchId: number }) => {
     if (!body.trim()) return
     setBusy(true); setError('')
     const response = await fetch('/match/comment', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ matchId, body }) })
-    const data = (await response.json().catch(() => ({}))) as { error?: string }
-    // Сервер мог прислать осмысленный текст (например, лимит демо D-029).
-    if (response.ok) { setBody(''); router.refresh() } else setError(data.error || 'Не удалось отправить комментарий.')
+    const verdict = await readVerdict(response)
+    // Причина отказа — по канону (lib/clientWrite.ts): сервер мог прислать
+    // осмысленный текст (например, лимит демо D-029).
+    if (verdict.ok) { setBody(''); router.refresh() } else setError(verdict.reason ?? 'Не удалось отправить комментарий.')
     setBusy(false)
   }}>
     <label htmlFor="match-comment"><strong>Оставить комментарий</strong></label>
