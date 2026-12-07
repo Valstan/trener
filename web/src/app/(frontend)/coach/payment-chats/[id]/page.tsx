@@ -11,6 +11,7 @@ import { formatRuShortDate } from '@/lib/formatDate'
 import { LATEST_SUBSCRIPTION_SORT, latestSubscriptionsByPlayer } from '@/lib/latestSubscription'
 import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
+import { relObject } from '@/lib/relObject'
 import { userLabel } from '@/lib/userLabel'
 import { AppShell, staffTabs } from '../../../components/AppShell'
 import { PaymentMessageForm } from '../../../components/PaymentMessageForm'
@@ -49,20 +50,22 @@ const Page = async ({ params }: { params: Promise<{ id: string }> }) => {
   // Раньше здесь стояло `thread.parent.name` — запасного варианта не было вовсе, и
   // родитель без имени (у `users.name` нет ни обязательности, ни проверки) показывался
   // ПУСТОЙ подписью, тогда как в шести других местах тот же человек показывался почтой.
-  const parentObj = thread.parent && typeof thread.parent === 'object' ? thread.parent : null
+  // Заполненная связь — по канону (lib/relObject.ts): свой разбор
+  // `x && typeof x === 'object'` стоял здесь в трёх местах.
+  const parentObj = relObject<{ name?: string | null; email?: string | null }>(thread.parent)
   const parentName = userLabel(parentObj, 'Родитель')
-  const branchObj = thread.branch && typeof thread.branch === 'object' ? thread.branch : null
+  const branchObj = relObject<{ name?: string | null; monthlyFee?: number | null }>(thread.branch)
   const branchName = branchObj?.name ?? 'Филиал'
   // Цена абонемента для быстрой записи оплаты: группа → филиал (тот же lib/fee).
   const quickChildren = children.docs.map((child) => {
-    const group = child.group && typeof child.group === 'object' ? child.group : null
+    const group = relObject<{ monthlyFee?: number | null }>(child.group)
     return { id: child.id, name: child.name, fee: feeForGroup(group?.monthlyFee, branchObj?.monthlyFee ?? null) }
   })
   // Суммы на экране — по канону денег (lib/fee.ts, formatFee). Раньше сумма
   // последнего платежа печаталась вручную («последний платёж 2500 ₽»), тогда как
   // все остальные денежные суммы на экранах шли через канон («2 500 ₽»).
   return <AppShell title={parentName} tabs={staffTabs(user)} active="payments" back={{ href: '/coach/payment-chats' }}>
-    <div className="card stack-sm"><strong>{parentName}</strong><span className="muted small">{branchName}</span>{children.docs.map((child) => { const subscription = latest.get(child.id); return <div className="row-between small" key={child.id}><span>{child.name} · {child.group && typeof child.group === 'object' ? child.group.name : 'Группа ещё не назначена'}</span><span>оплачено по {fmt(subscription?.paidUntil)}{subscription?.amount != null ? ` · последний платёж ${formatFee(subscription.amount)}` : ''}</span></div> })}</div>
+    <div className="card stack-sm"><strong>{parentName}</strong><span className="muted small">{branchName}</span>{children.docs.map((child) => { const subscription = latest.get(child.id); const group = relObject<{ name?: string | null }>(child.group); return <div className="row-between small" key={child.id}><span>{child.name} · {group?.name ?? 'Группа ещё не назначена'}</span><span>оплачено по {fmt(subscription?.paidUntil)}{subscription?.amount != null ? ` · последний платёж ${formatFee(subscription.amount)}` : ''}</span></div> })}</div>
     <div style={{ marginTop: '0.75rem' }}><QuickPayment players={quickChildren} /></div>
     <div className="stack-sm" style={{ marginTop: '1rem' }}>{messages.docs.map((message) => <div className={message.authorRole === 'staff' ? 'card card-accent' : 'card'} key={message.id}><strong className="small">{authorLabel(message.authorName, message.authorRole === 'staff' ? 'Бухгалтерия школы' : 'Родитель')}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{message.body}</p></div>)}<PaymentMessageForm threadId={id} /></div>
   </AppShell>

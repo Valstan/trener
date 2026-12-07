@@ -6,6 +6,7 @@ import React from 'react'
 
 import { adminBranchId, isFullOwner, isOwner } from '@/access/roles'
 import { relId } from '@/lib/relId'
+import { relObject } from '@/lib/relObject'
 import { userLabel } from '@/lib/userLabel'
 
 import { AppShell, staffTabs } from '../../components/AppShell'
@@ -102,12 +103,18 @@ const RequestsPage = async () => {
         <div className="stack-sm">
           {children.docs.map((r) => {
             const proposed = r.proposedParent
-            const proposedParentName =
-              typeof proposed === 'object' && proposed !== null
-                ? userLabel(proposed, `#${relId(proposed)}`)
-                : proposed != null
-                  ? `#${proposed}`
-                  : null
+            // Заполненная связь — по канону (lib/relObject.ts): свой разбор
+            // `typeof proposed === 'object' && proposed !== null` стоял здесь.
+            const proposedUser = relObject<{
+              id?: unknown
+              name?: string | null
+              email?: string | null
+            }>(proposed)
+            const proposedParentName = proposedUser
+              ? userLabel(proposedUser, `#${relId(proposedUser)}`)
+              : proposed != null
+                ? `#${proposed}`
+                : null
             return (
               <ChildRequestCard
                 key={r.id}

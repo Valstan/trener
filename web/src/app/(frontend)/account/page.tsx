@@ -8,6 +8,7 @@ import { isChild, isCoach, isParent, isPending } from '@/access/roles'
 import { countActiveConsents } from '@/lib/consent'
 import { ECOSYSTEM_CITY } from '@/lib/ecosystem'
 import { relId } from '@/lib/relId'
+import { relObject } from '@/lib/relObject'
 
 import { AppShell, CHILD_TABS, COACH_TABS, PARENT_TABS, type Tab } from '../components/AppShell'
 import { AuthorCredit } from '../components/AuthorCredit'
@@ -64,7 +65,7 @@ const AccountPage = async () => {
             id: child.id,
             name: child.name,
             dateOfBirth: child.dateOfBirth,
-            login: typeof child.account === 'object' && child.account ? child.account.login : null,
+            login: relObject<{ login?: string | null }>(child.account)?.login ?? null,
             hasAccount: child.account != null,
           }))} />
         </>
