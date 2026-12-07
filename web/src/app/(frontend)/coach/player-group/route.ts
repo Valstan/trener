@@ -7,7 +7,7 @@ import { adminBranchId, coachGroupIds, isCoach, isFullOwner } from '@/access/rol
 import { parseIdNumber } from '@/lib/clientInput'
 import { canMoveAcrossBranch, canTargetGroup } from '@/lib/playerGroupMove'
 import { resolvePlayerBranch } from '@/lib/playerBranch'
-import { relId } from '@/lib/relId'
+import { relId, sameId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
 // PATCH { playerId, groupId } → перевести ребёнка в группу.
@@ -75,8 +75,12 @@ export const PATCH = async (req: Request): Promise<Response> => {
     const adminBranch = adminBranchId(user)
     // Тренер: целевая группа должна быть ЕГО СОБСТВЕННОЙ. Список своих групп
     // читаем только когда он вообще может быть решающим (иначе лишний запрос).
+    // Сравнение id'ов — по канону (lib/relId.ts, sameId). Раньше здесь стояло
+    // строгое `.includes(groupId)` — своя форма того же правила (6 ≠ '6').
     const coachOwnTargetGroup =
-      !fullOwner && isCoach(user) ? (await coachGroupIds({ payload }, user.id)).includes(groupId) : false
+      !fullOwner && isCoach(user)
+        ? (await coachGroupIds({ payload }, user.id)).some((id) => sameId(id, groupId))
+        : false
     if (
       !canTargetGroup({
         fullOwner,

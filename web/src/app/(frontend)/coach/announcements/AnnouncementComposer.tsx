@@ -6,6 +6,7 @@ import React, { useState } from 'react'
 import { MAX_ANNOUNCEMENT_BODY, MAX_ANNOUNCEMENT_TITLE } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
 import { readVerdict } from '@/lib/clientWrite'
+import { sameId } from '@/lib/relId'
 
 type GroupOption = { id: number; name: string }
 type BranchOption = { id: number; name: string }
@@ -42,7 +43,9 @@ export const AnnouncementComposer = ({
   const [done, setDone] = useState(false)
 
   const toggleBranch = (id: number) =>
-    setBranchIds((prev) => (prev.includes(id) ? prev.filter((b) => b !== id) : [...prev, id]))
+    setBranchIds((prev) =>
+      prev.some((b) => sameId(b, id)) ? prev.filter((b) => !sameId(b, id)) : [...prev, id],
+    )
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -112,7 +115,7 @@ export const AnnouncementComposer = ({
             <label key={b.id} className="check-row">
               <input
                 type="checkbox"
-                checked={branchIds.includes(b.id)}
+                checked={branchIds.some((id) => sameId(id, b.id))}
                 onChange={() => toggleBranch(b.id)}
               />
               {b.name}

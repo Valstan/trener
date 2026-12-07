@@ -3,7 +3,7 @@ import type { BasePayload, Payload } from 'payload'
 import type { MatchView } from '@/app/(frontend)/components/MatchCard'
 import { parseIdNumber } from './clientInput'
 import { groupChildren } from './groupChildren'
-import { relId } from './relId'
+import { relId, sameId } from './relId'
 
 // Минимальная форма match-дока (depth:0), которую отдаёт scoped-find на страницах.
 // Счёт опционален: оба поля пустые = будущий матч (расписание, видение §3.1).
@@ -353,7 +353,8 @@ export const validateScorersGroup = (
     // этой группы. Раньше здесь стояло `Number(playerGroup) !== groupId`, и
     // `Number(null)` = 0 сравнивалось с id группы: отсутствие группы выглядело
     // как «группа 0», а не как «группы нет».
-    if (playerGroup == null || playerGroup !== groupId) {
+    // Сравнение id'ов — по канону (lib/relId.ts, sameId): своя форма того же правила.
+    if (playerGroup == null || !sameId(playerGroup, groupId)) {
       return 'Гол может забить только ребёнок из группы этого матча.'
     }
   }

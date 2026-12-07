@@ -5,6 +5,7 @@ import React, { useState } from 'react'
 
 import { MAX_USER_NAME } from '@/lib/clientText'
 import { serverChoice } from '@/lib/clientSnapshot'
+import { sameId } from '@/lib/relId'
 
 type Option = { id: number; name: string }
 
@@ -38,7 +39,9 @@ export const StaffInviteForm = ({
   const [done, setDone] = useState('')
 
   const toggleGroup = (id: number): void =>
-    setGroupIds((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]))
+    setGroupIds((prev) =>
+      prev.some((v) => sameId(v, id)) ? prev.filter((v) => !sameId(v, id)) : [...prev, id],
+    )
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -157,8 +160,12 @@ export const StaffInviteForm = ({
               <button
                 key={g.id}
                 type="button"
-                className={groupIds.includes(g.id) ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
-                aria-pressed={groupIds.includes(g.id)}
+                className={
+                  groupIds.some((id) => sameId(id, g.id))
+                    ? 'btn btn-primary btn-sm'
+                    : 'btn btn-ghost btn-sm'
+                }
+                aria-pressed={groupIds.some((id) => sameId(id, g.id))}
                 onClick={() => toggleGroup(g.id)}
               >
                 {g.name}

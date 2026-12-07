@@ -13,6 +13,7 @@ import {
   parseClientText,
 } from '@/lib/clientText'
 import { staffCanManageGroup } from '@/lib/groupScope'
+import { sameId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
 // POST { groupId, title, body, triggersPush? } → объявление тренера группе (M3-PR10).
@@ -74,7 +75,7 @@ export const POST = async (req: Request): Promise<Response> => {
     }
     if (scopeStr === 'branch' && !fullOwner) {
       const myBranch = adminBranchId(user)
-      if (myBranch == null || branchList.some((b) => String(b) !== String(myBranch))) {
+      if (myBranch == null || branchList.some((b) => !sameId(b, myBranch))) {
         return NextResponse.json({ ok: false }, { status: 403 })
       }
     }

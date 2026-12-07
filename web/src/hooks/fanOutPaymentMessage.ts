@@ -4,7 +4,7 @@ import { buildPaymentMessage } from '../lib/push/message'
 import { pushToUsers } from '../lib/push/fanout'
 import { demoFlagOfUser, sameNature } from '../lib/push/owners'
 import { readByIdOrNull } from '../lib/dbRead'
-import { relId } from '../lib/relId'
+import { relId, sameId } from '../lib/relId'
 
 // Фан-аут сообщения в платёжном диалоге (доводка 09.08): раньше нить не уведомляла
 // НИКОГО — родитель писал в бухгалтерию и ждал, пока туда заглянут; ответ бухгалтера
@@ -63,7 +63,10 @@ export const fanOutPaymentMessage: CollectionAfterChangeHook = async ({ doc, ope
     // человек — реплику родителя пишет он сам, — поэтому лишнего запроса нет.
     const parentDemo = await demoFlagOfUser(payload, parentId)
     const authorDemo =
-      authorId != null && authorId !== parentId ? await demoFlagOfUser(payload, authorId) : parentDemo
+      // Сравнение id'ов — по канону (lib/relId.ts, sameId): своя форма того же правила.
+      authorId != null && !sameId(authorId, parentId)
+        ? await demoFlagOfUser(payload, authorId)
+        : parentDemo
 
     const recipients = new Set<number>()
     if (fromStaff) {

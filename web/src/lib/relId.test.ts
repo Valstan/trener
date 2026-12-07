@@ -69,4 +69,22 @@ describe('sameId — канон сравнения id', () => {
     expect(sameId(7, null)).toBe(false)
     expect(sameId(undefined, undefined)).toBe(false)
   })
+
+  // Объект связи (Payload при depth ≥ 1) сравнивается ПО СВОЕМУ id. Раньше
+  // сравнение шло через `String(a) === String(b)`, а `String({ id: 7 })` — это
+  // '[object Object]': ДВЕ РАЗНЫЕ связи выглядели одним id, и гейт, построенный
+  // на `sameId`, мог разрешить чужую связь.
+  it('объект связи сравнивается по своему id', () => {
+    expect(sameId({ id: 7 }, { id: 7 })).toBe(true)
+    expect(sameId({ id: 7 }, { id: 8 })).toBe(false)
+    expect(sameId({ id: 7 }, 7)).toBe(true)
+    expect(sameId(7, { id: 7 })).toBe(true)
+  })
+
+  it('«id нет» — не совпадение (даже с другим «id нет»)', () => {
+    expect(sameId({}, {})).toBe(false)
+    expect(sameId({ id: undefined }, { id: undefined })).toBe(false)
+    expect(sameId([], [])).toBe(false)
+    expect(sameId('', '')).toBe(false)
+  })
 })
