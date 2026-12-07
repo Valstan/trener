@@ -1,6 +1,7 @@
 import type { Payload } from 'payload'
 
 import { readByIdOrNull } from '../dbRead'
+import { relId } from '../relId'
 
 // КАНОН «кому шлём пуш о событии, касающемся всей сети» (ADR-0011: одно правило —
 // одно место).
@@ -73,6 +74,13 @@ export const networkOwners = async (
  * файлах, и новая копия (третий фан-аут) легко могла унаследовать не тот
  * откат. Теперь правило одно здесь.
  *
+ * Разбор id — по канону (lib/relId.ts, `relId`): раньше здесь стояло
+ * `id: Number(id)`, и нечисловая строка давала `NaN` — запрос в базу уходил с
+ * NaN, чтение падало, и пользователь считался «не демо» (причина уходила в
+ * журнал, то есть деградация была видна, но не «молча»). Теперь пусто или
+ * нечисловой id — это штатное «пользователя нет» (`relId` → null), без запроса
+ * в базу и без ложной ошибки в журнале.
+ *
  * Откат при сбое чтения СОХРАНЁН из обеих копий: пользователя не нашли →
  * считаем живым (демо=false). Иначе сбой чтения погасил бы демо-событие
  * наоборот — уведомление ушло бы живому адресату.
@@ -81,18 +89,21 @@ export const networkOwners = async (
  * (канон lib/dbRead.ts), а штатное «пользователя нет» остаётся молчанием. Раньше
  * `.catch(() => null)` делал оба случая одинаковыми.
  *
- * @param id id пользователя; null/undefined → «не демо» (пользователя нет).
+ * @param id id пользователя; null/undefined/нечисловая строка → «не демо»
+ *           («пользователя нет»).
  */
 export const demoFlagOfUser = async (
   payload: Payload,
   id: number | string | null | undefined,
 ): Promise<boolean> => {
-  if (id == null) return false
+  // Разбор id — по канону (lib/relId.ts): пусто или нечисловой id → null.
+  const userId = relId(id)
+  if (userId == null) return false
   const user = await readByIdOrNull<{ id: number; demo?: boolean | null }>(
     payload,
-    { collection: 'users', id: Number(id) },
+    { collection: 'users', id: userId },
     {
-      context: { userId: Number(id) },
+      context: { userId },
       errorText: '[push] пользователь не прочитан — демо-признак принят за «живой»',
     },
   )
