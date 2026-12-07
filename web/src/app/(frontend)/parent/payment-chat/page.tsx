@@ -6,6 +6,7 @@ import { getPayload } from 'payload'
 import { isParent, isPending } from '@/access/roles'
 import { authorLabel } from '@/lib/authorName'
 import { parentBranchIds } from '@/lib/paymentBranch'
+import { paymentMessagesByThread } from '@/lib/paymentChatMessages'
 import { relId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 
@@ -32,10 +33,23 @@ const ParentPaymentChat = async () => {
     payload.find({ collection: 'payment-threads', sort: '-lastMessageAt', depth: 0, limit: 100, user, overrideAccess: false }),
   ])
   const threadByBranch = new Map(threads.docs.map((t) => [relId(t.branch), t]))
-  return <AppShell title="Связь с бухгалтерией" tabs={PARENT_TABS} active="payments" back={{ href: '/parent/payments' }}><div className="stack-sm">{branches.docs.map(async (branch) => {
+  // Сообщения платёжных диалогов — ОДНИМ запросом (канон lib/paymentChatMessages.ts).
+  //
+  // Раньше на каждый филиал шёл свой запрос: `branches.docs.map(async …)` с
+  // `payload.find` внутри, а промиссы отдавались как ДЕТИ массива. То есть на
+  // каждый заход на страницу — по запросу НА ФИЛИАЛ (N+1) и отдельный поток на
+  // каждый элемент списка. Теперь сообщения читаются одним запросом и
+  // раскладываются по ветке здесь; вид экрана прежний — те же сообщения, тот же
+  // порядок (по времени), тот же потолок на ветку.
+  const messagesByThread = await paymentMessagesByThread(
+    payload,
+    [...threadByBranch.values()].map((t) => t.id),
+    { user },
+  )
+  return <AppShell title="Связь с бухгалтерией" tabs={PARENT_TABS} active="payments" back={{ href: '/parent/payments' }}><div className="stack-sm">{branches.docs.map((branch) => {
     const thread = threadByBranch.get(branch.id)
-    const messages = thread ? await payload.find({ collection: 'payment-messages', where: { thread: { equals: thread.id } }, sort: 'createdAt', depth: 0, limit: 1000, user, overrideAccess: false }) : null
-    return <details className="card" key={branch.id} open={branches.docs.length === 1}><summary><strong>{branch.name}</strong></summary><div className="stack-sm" style={{ marginTop: '1rem' }}>{messages?.docs.map((message) => <div key={message.id} className={message.authorRole === 'staff' ? 'card card-accent' : 'card'}><strong className="small">{authorLabel(message.authorName, message.authorRole === 'staff' ? 'Бухгалтерия школы' : 'Родитель')}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{message.body}</p></div>)}<PaymentMessageForm threadId={thread?.id} branchId={branch.id} /></div></details>
+    const messages = thread ? messagesByThread.get(thread.id) : undefined
+    return <details className="card" key={branch.id} open={branches.docs.length === 1}><summary><strong>{branch.name}</strong></summary><div className="stack-sm" style={{ marginTop: '1rem' }}>{messages?.map((message) => <div key={message.id} className={message.authorRole === 'staff' ? 'card card-accent' : 'card'}><strong className="small">{authorLabel(message.authorName, message.authorRole === 'staff' ? 'Бухгалтерия школы' : 'Родитель')}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{message.body}</p></div>)}<PaymentMessageForm threadId={thread?.id} branchId={branch.id} /></div></details>
   })}</div></AppShell>
 }
 

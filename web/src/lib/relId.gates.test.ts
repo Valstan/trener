@@ -188,4 +188,24 @@ describe('канон сравнения id\'ов (ADR-0011)', () => {
       .map(({ rel }) => rel)
     expect(offenders).toEqual([])
   })
+
+  it('запись читается по id, разобранному каноном, а не через Number()', () => {
+    // `id: Number(x)` — своя копия разбора id при чтении записи: нечисловая
+    // строка даёт NaN, и запрос в базу уходит с NaN (чтение падает — причина в
+    // журнале, но «пользователя нет» превращается в ошибку). Канон разбора
+    // связи — lib/relId.ts (`relId`): пусто или нечисловой id → null, то есть
+    // штатное «записи нет».
+    //
+    // Именно так было в lib/push/owners.ts (`demoFlagOfUser`): id приводился к
+    // числу мимо канона (промт КАРМАНА #1453).
+    const offenders = sources()
+      .filter(({ code }) => /id:\s*Number\s*\(/.test(stripComments(code)))
+      .map(({ rel }) => rel)
+    expect(offenders).toEqual([])
+  })
+
+  it('демо-признак пользователя по id читается через канон (lib/push/owners.ts)', () => {
+    const code = stripComments(read('lib/push/owners.ts'))
+    expect(code, 'демо-признак читается мимо канона разбора id').toContain('relId(')
+  })
 })
