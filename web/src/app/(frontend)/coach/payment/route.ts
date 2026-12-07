@@ -62,6 +62,16 @@ export const POST = async (req: Request): Promise<Response> => {
     if (!paidRangeValid(paidFrom, paidUntil)) {
       return NextResponse.json({ error: '«Оплачено с» позже «оплачено по»' }, { status: 400 })
     }
+    // Сумма — по контракту тела JSON: число либо «не задана» (undefined/null).
+    // НЕ-число (строка «2500», true, объект) — это мусор, и раньше он ТИХО
+    // превращался в «суммы нет»: запись оплаты создавалась БЕЗ суммы, а
+    // бухгалтер считал, что отметил сумму, — и в журнале оплат её не было.
+    // Все прочие поля маршрута отвергают мусор кодом 400 (идентификатор —
+    // parseIdNumber, даты — isRealClientDate, заметка — parseClientText); сумма
+    // была единственным исключением.
+    if (parsed.amount != null && typeof parsed.amount !== 'number') {
+      return NextResponse.json({ error: 'Проверьте сумму' }, { status: 400 })
+    }
     const amount = typeof parsed.amount === 'number' ? parsed.amount : null
     if (!amountValid(amount)) {
       return NextResponse.json({ error: 'Проверьте сумму' }, { status: 400 })
@@ -97,7 +107,7 @@ export const POST = async (req: Request): Promise<Response> => {
         player: playerId,
         paidUntil,
         paidFrom,
-        amount: amount != null && amount >= 0 ? amount : null,
+        amount,
         note: noteText.ok ? noteText.value : null,
       },
       overrideAccess: true,

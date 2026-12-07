@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { isParent, isPending } from '@/access/roles'
 import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuDate } from '@/lib/formatDate'
+import { LATEST_SUBSCRIPTION_SORT, latestSubscriptionsByPlayer } from '@/lib/latestSubscription'
 import { sumAmounts } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
 import { STATUS_VIEW, subscriptionStatus } from '@/lib/subscriptionStatus'
@@ -43,20 +44,19 @@ const ParentPaymentsPage = async () => {
   })
 
   // Абонементы своих детей (scoped read): актуальная запись = max(paidUntil).
+  // Правило — по канону (lib/latestSubscription.ts): раньше оно было написано здесь
+  // своей строкой (сортировка + карта «первая запись по ребёнку») — и жило в
+  // СОРТИРОВКЕ, а не в коде.
   const subs = await payload.find({
     collection: 'subscriptions',
-    sort: '-paidUntil',
+    sort: LATEST_SUBSCRIPTION_SORT,
     limit: 500,
     depth: 0,
     pagination: false,
     user,
     overrideAccess: false,
   })
-  const latestByPlayer = new Map<number, (typeof subs.docs)[number]>()
-  for (const s of subs.docs) {
-    const pid = relId(s.player)
-    if (pid != null && !latestByPlayer.has(pid)) latestByPlayer.set(pid, s)
-  }
+  const latestByPlayer = latestSubscriptionsByPlayer(subs.docs)
 
   // Группы детей и их филиалы: из них берём цену абонемента (группа важнее филиала)
   // и реквизиты оплаты. Служебные find — overrideAccess (G90).

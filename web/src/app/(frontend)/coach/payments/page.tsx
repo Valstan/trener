@@ -11,6 +11,7 @@ import { isStaffUser } from '@/lib/authorRole'
 import { parseMonthParam } from '@/lib/clientInput'
 import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatMonthLabel, formatRuDate } from '@/lib/formatDate'
+import { LATEST_SUBSCRIPTION_SORT, latestSubscriptionsByPlayer } from '@/lib/latestSubscription'
 import { loadOwnerBranch } from '@/lib/ownerBranch'
 import { collectedInMonth, debtSummary, monthOf } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
@@ -86,12 +87,15 @@ const CoachPaymentsPage = async ({ searchParams }: { searchParams: Promise<{ mon
 
   // Абонементы ТОЛЬКО детей экрана (раньше выборка шла без where — на сети из
   // нескольких школ это полная таблица на каждый рендер).
+  // Актуальная запись по ребёнку — по канону (lib/latestSubscription.ts): раньше
+  // правило было написано здесь своей строкой (сортировка + карта «первая запись
+  // по ребёнку») — и жило в СОРТИРОВКЕ, а не в коде.
   const playerIds = players.docs.map((p) => p.id)
   const subs = playerIds.length
     ? await payload.find({
         collection: 'subscriptions',
         where: { player: { in: playerIds } },
-        sort: '-paidUntil',
+        sort: LATEST_SUBSCRIPTION_SORT,
         limit: 5000,
         depth: 0,
         pagination: false,
@@ -99,11 +103,7 @@ const CoachPaymentsPage = async ({ searchParams }: { searchParams: Promise<{ mon
         overrideAccess: false,
       })
     : { docs: [] as never[] }
-  const latestByPlayer = new Map<number, (typeof subs.docs)[number]>()
-  for (const s of subs.docs) {
-    const pid = relId(s.player)
-    if (pid != null && !latestByPlayer.has(pid)) latestByPlayer.set(pid, s)
-  }
+  const latestByPlayer = latestSubscriptionsByPlayer(subs.docs)
 
   const now = new Date()
   const allRows = players.docs.map((p) => {

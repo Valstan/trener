@@ -120,3 +120,67 @@ describe('coach/payment — «оплачено с»', () => {
     expect(create).not.toHaveBeenCalled()
   })
 })
+
+// Регресс на потерю суммы (промт КАРМАНА #1444): сумма была ЕДИНСТВЕННЫМ полем
+// маршрута, которое принимало мусор «по-своему». Остальные поля отвергают мусор
+// кодом 400 (идентификатор — parseIdNumber, даты — isRealClientDate, заметка —
+// parseClientText), а сумма превращалась в «суммы нет» ТИХО:
+//
+//   const amount = typeof parsed.amount === 'number' ? parsed.amount : null
+//
+// То есть запрос `{"amount": "2500"}` отвечал 200, а запись оплаты создавалась
+// БЕЗ суммы: бухгалтер отметил «2500 ₽», а в журнале оплат суммы не было.
+describe('coach/payment — сумма', () => {
+  it('сумма-строка — 400 «плохой ввод», а не запись без суммы', async () => {
+    const res = await POST(post({ playerId: 3, paidUntil: '2026-12-31', amount: '2500' }))
+
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: 'Проверьте сумму' })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('сумма-булево — тоже 400 (тип значения — часть контракта тела)', async () => {
+    const res = await POST(post({ playerId: 3, paidUntil: '2026-12-31', amount: true }))
+
+    expect(res.status).toBe(400)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('сумма-объект — тоже 400', async () => {
+    const res = await POST(post({ playerId: 3, paidUntil: '2026-12-31', amount: { rub: 2500 } }))
+
+    expect(res.status).toBe(400)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('сумма-число — записывается как есть', async () => {
+    const res = await POST(post({ playerId: 3, paidUntil: '2026-12-31', amount: 2500 }))
+
+    expect(res.status).toBe(200)
+    const created = create.mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(created.data).toMatchObject({ amount: 2500 })
+  })
+
+  it('сумма не задана (поле отсутствует) — запись без суммы, как было', async () => {
+    const res = await POST(post({ playerId: 3, paidUntil: '2026-12-31' }))
+
+    expect(res.status).toBe(200)
+    const created = create.mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(created.data).toMatchObject({ amount: null })
+  })
+
+  it('сумма-ноль — валидная сумма (не путается с «не задана»)', async () => {
+    const res = await POST(post({ playerId: 3, paidUntil: '2026-12-31', amount: 0 }))
+
+    expect(res.status).toBe(200)
+    const created = create.mock.calls[0][0] as { data: Record<string, unknown> }
+    expect(created.data).toMatchObject({ amount: 0 })
+  })
+
+  it('сумма вне границы — по-прежнему 400', async () => {
+    const res = await POST(post({ playerId: 3, paidUntil: '2026-12-31', amount: 2_000_000 }))
+
+    expect(res.status).toBe(400)
+    expect(create).not.toHaveBeenCalled()
+  })
+})

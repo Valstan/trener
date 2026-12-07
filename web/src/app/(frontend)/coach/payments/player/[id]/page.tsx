@@ -11,6 +11,7 @@ import { parseIdParam } from '@/lib/clientInput'
 import { readByIdOrNull } from '@/lib/dbRead'
 import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuDate } from '@/lib/formatDate'
+import { LATEST_SUBSCRIPTION_SORT, latestSubscriptionsByPlayer } from '@/lib/latestSubscription'
 import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { sumAmounts } from '@/lib/paymentTotals'
 import { relId } from '@/lib/relId'
@@ -70,7 +71,7 @@ const PlayerPaymentsPage = async ({ params }: { params: Promise<{ id: string }> 
   const subs = await payload.find({
     collection: 'subscriptions',
     where: { player: { equals: playerId } },
-    sort: '-paidUntil',
+    sort: LATEST_SUBSCRIPTION_SORT,
     limit: 500,
     depth: 0,
     pagination: false,
@@ -86,7 +87,12 @@ const PlayerPaymentsPage = async ({ params }: { params: Promise<{ id: string }> 
   const recorderName = new Map(recorders.docs.map((u) => [u.id, userLabel(u)]))
 
   const total = sumAmounts(subs.docs)
-  const status = subscriptionStatus(subs.docs[0]?.paidUntil, new Date())
+  // Актуальная запись абонемента — по канону (lib/latestSubscription.ts). Раньше
+  // здесь стояло «первая строка списка» — а это актуальная запись только потому,
+  // что список отсортирован по убыванию «оплачено по» (правило было написано
+  // СОРТИРОВКОЙ, а не кодом).
+  const latest = latestSubscriptionsByPlayer(subs.docs).get(playerId)
+  const status = subscriptionStatus(latest?.paidUntil, new Date())
 
   return (
     <AppShell title={player.name} tabs={staffTabs(user)} active="payments" back={{ href: '/coach/payments' }}>

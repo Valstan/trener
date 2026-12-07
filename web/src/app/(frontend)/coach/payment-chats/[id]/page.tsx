@@ -6,8 +6,9 @@ import { getPayload } from 'payload'
 import { adminBranchId, isOwner, isPending } from '@/access/roles'
 import { authorLabel } from '@/lib/authorName'
 import { parseIdParam } from '@/lib/clientInput'
-import { feeForGroup } from '@/lib/fee'
+import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuShortDate } from '@/lib/formatDate'
+import { LATEST_SUBSCRIPTION_SORT, latestSubscriptionsByPlayer } from '@/lib/latestSubscription'
 import { ownChildrenWhere } from '@/lib/ownChildren'
 import { relId } from '@/lib/relId'
 import { userLabel } from '@/lib/userLabel'
@@ -38,9 +39,12 @@ const Page = async ({ params }: { params: Promise<{ id: string }> }) => {
     payload.find({ collection: 'players', where: ownChildrenWhere(relId(thread.parent)), depth: 1, limit: 100, overrideAccess: true }),
     payload.find({ collection: 'payment-messages', where: { thread: { equals: id } }, sort: 'createdAt', depth: 0, limit: 5000, user, overrideAccess: false }),
   ])
-  const subscriptions = await payload.find({ collection: 'subscriptions', where: { player: { in: children.docs.map((child) => child.id) } }, sort: '-paidUntil', depth: 0, limit: 1000, overrideAccess: true })
-  const latest = new Map<number, (typeof subscriptions.docs)[number]>()
-  subscriptions.docs.forEach((subscription) => { const player = relId(subscription.player); if (player != null && !latest.has(player)) latest.set(player, subscription) })
+  // Актуальная запись абонемента по ребёнку — по канону (lib/latestSubscription.ts):
+  // раньше правило жило здесь своей строкой («первая запись в списке, отсортированном
+  // по убыванию „оплачено по“») — то есть оно пряталось в СОРТИРОВКЕ, а не в коде.
+  // Сортировка — тоже канон (LATEST_SUBSCRIPTION_SORT).
+  const subscriptions = await payload.find({ collection: 'subscriptions', where: { player: { in: children.docs.map((child) => child.id) } }, sort: LATEST_SUBSCRIPTION_SORT, depth: 0, limit: 1000, overrideAccess: true })
+  const latest = latestSubscriptionsByPlayer(subscriptions.docs)
   // Подпись родителя — по канону (lib/userLabel.ts): имя, а если имени нет — почта.
   // Раньше здесь стояло `thread.parent.name` — запасного варианта не было вовсе, и
   // родитель без имени (у `users.name` нет ни обязательности, ни проверки) показывался
@@ -54,8 +58,11 @@ const Page = async ({ params }: { params: Promise<{ id: string }> }) => {
     const group = child.group && typeof child.group === 'object' ? child.group : null
     return { id: child.id, name: child.name, fee: feeForGroup(group?.monthlyFee, branchObj?.monthlyFee ?? null) }
   })
+  // Суммы на экране — по канону денег (lib/fee.ts, formatFee). Раньше сумма
+  // последнего платежа печаталась вручную («последний платёж 2500 ₽»), тогда как
+  // все остальные денежные суммы на экранах шли через канон («2 500 ₽»).
   return <AppShell title={parentName} tabs={staffTabs(user)} active="payments" back={{ href: '/coach/payment-chats' }}>
-    <div className="card stack-sm"><strong>{parentName}</strong><span className="muted small">{branchName}</span>{children.docs.map((child) => { const subscription = latest.get(child.id); return <div className="row-between small" key={child.id}><span>{child.name} · {child.group && typeof child.group === 'object' ? child.group.name : 'Группа ещё не назначена'}</span><span>оплачено по {fmt(subscription?.paidUntil)}{subscription?.amount != null ? ` · последний платёж ${subscription.amount} ₽` : ''}</span></div> })}</div>
+    <div className="card stack-sm"><strong>{parentName}</strong><span className="muted small">{branchName}</span>{children.docs.map((child) => { const subscription = latest.get(child.id); return <div className="row-between small" key={child.id}><span>{child.name} · {child.group && typeof child.group === 'object' ? child.group.name : 'Группа ещё не назначена'}</span><span>оплачено по {fmt(subscription?.paidUntil)}{subscription?.amount != null ? ` · последний платёж ${formatFee(subscription.amount)}` : ''}</span></div> })}</div>
     <div style={{ marginTop: '0.75rem' }}><QuickPayment players={quickChildren} /></div>
     <div className="stack-sm" style={{ marginTop: '1rem' }}>{messages.docs.map((message) => <div className={message.authorRole === 'staff' ? 'card card-accent' : 'card'} key={message.id}><strong className="small">{authorLabel(message.authorName, message.authorRole === 'staff' ? 'Бухгалтерия школы' : 'Родитель')}</strong><p style={{ whiteSpace: 'pre-wrap' }}>{message.body}</p></div>)}<PaymentMessageForm threadId={id} /></div>
   </AppShell>
