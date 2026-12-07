@@ -359,12 +359,35 @@ describe('канон проверки числа на пути записи ко
     expect(validate('мусор', { req, ...bounds, previousValue: 3 })).toBe('validation:enterNumber')
   })
 
-  it('НЕИЗМЕНИВШЕЕСЯ значение не судится — запись остаётся правоспособной', () => {
+  it('НЕИЗМЕНИВШЕЕСЯ значение не судится — запись остаётся правоспособной (режим changed)', () => {
     // Payload проверяет и СОХРАНЁННОЕ значение поля, а судить его нельзя:
     // иначе запись, где значение уже вышло за границу (такое значение могло
     // попасть в базу до починки), стала бы непробиваемой для ЛЮБОЙ правки.
-    const validate = collectionNumberValidate()
+    // Режим `changed` — ровно для этого (у полей счёта, lib/matches.ts).
+    const validate = collectionNumberValidate(undefined, { bounds: 'changed' })
     expect(validate(1000, { req, ...bounds, previousValue: 1000 })).toBe(true)
+  })
+
+  it('режим по умолчанию — как у штатной проверки Payload: значение поля судится всегда', () => {
+    // Для полей, чьи границы не менялись, поведение прежнее: Payload передаёт
+    // в проверку СЛИТОЕ значение (присланное клиентом, а если его нет —
+    // сохранённое) и судит его тоже.
+    const validate = collectionNumberValidate()
+    expect(validate(1000, { req, ...bounds, previousValue: 1000 })).toBe('validation:greaterThanMax')
+  })
+
+  it('мусор по существу отвергается как «не число» (было — падение на БД, 500)', () => {
+    // Штатная проверка Payload отвечает «число» на `true` (Number(true) = 1)
+    // и на `[]` (Number([]) = 0): значение уходило в колонку `numeric`, и
+    // Postgres отвечал «invalid input syntax for type numeric» — 500 вместо
+    // 400 «плохой ввод».
+    const validate = collectionNumberValidate()
+    expect(validate(true, { req, ...bounds, previousValue: 3 })).toBe('validation:enterNumber')
+    expect(validate(false, { req, ...bounds, previousValue: 3 })).toBe('validation:enterNumber')
+    expect(validate([], { req, ...bounds, previousValue: 3 })).toBe('validation:enterNumber')
+    expect(validate([5], { req, ...bounds, previousValue: 3 })).toBe('validation:enterNumber')
+    // Настоящее число по-прежнему принимается — поведение прежнее.
+    expect(validate(5, { req, ...bounds, previousValue: 3 })).toBe(true)
   })
 
   it('границы берутся из поля — канон не знает своих', () => {

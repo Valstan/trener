@@ -1,5 +1,5 @@
 import type { Access, CollectionConfig, Where } from 'payload'
-import { collectionDateValidate } from '@/lib/clientInput'
+import { collectionDateValidate, collectionNumberValidate } from '@/lib/clientInput'
 import { MAX_PAYMENT_NOTE } from '@/lib/clientText'
 import { denyParentWithoutConsent } from '@/lib/consentGate'
 
@@ -167,6 +167,11 @@ export const Subscriptions: CollectionConfig = {
       min: 0,
       // Потолок ловит опечатку «лишний ноль»: у цен групп/филиалов он был, у сумм — нет.
       max: MAX_PAYMENT_AMOUNT,
+      // Проверка — по канону числа (lib/clientInput.ts): «это вообще число»,
+      // обязательность и границы. Штатная проверка Payload пропускала мусор по
+      // существу (`true`, `[]`) — и запись падала уже на БД (500 вместо 400).
+      // Границы и их смысл — прежние: канон повторяет штатную проверку.
+      validate: collectionNumberValidate(),
     },
     {
       name: 'note',

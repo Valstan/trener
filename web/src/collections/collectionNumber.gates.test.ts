@@ -48,6 +48,15 @@ import { Users } from './Users'
 // результат. Вернуть свою копию правила, забыть границу или забыть
 // обязательность — гейт обязан покраснеть.
 //
+// ВТОРАЯ ПОЛОВИНА ГЕЙТА — «это вообще число» (промт КАРМАНА #1455). Штатная
+// проверка поля типа `number` спрашивает «Number(value) — не NaN?», а
+// `Number(true)` = 1 и `Number([])` = 0: булево и массив проходят как «число»,
+// уходят в колонку `numeric` и роняют запись на БД — «invalid input syntax for
+// type numeric», то есть 500 «Something went wrong» вместо 400 «плохой ввод».
+// Замерено живьём на стенде 04.12 (PATCH /api/matches/:id со счётом `true`).
+// Значит у КАЖДОГО числового поля проекта должна стоять проверка, которая такой
+// мусор отвергает, — иначе дыра живёт в каждом поле заново.
+//
 // ОХВАТ: ВСЕ коллекции проекта и ВСЕ их поля. Поля типа `date` — не здесь:
 // ими владеет гейт даты (collectionDate.gates.test.ts) — у него своя часть
 // (календарная реальность) и своя проверка обязательности.
@@ -158,6 +167,27 @@ const allFields = (): FieldInfo[] => {
 const boundedNumberFields = (): FieldInfo[] =>
   allFields().filter((f) => f.type === 'number' && (f.min !== undefined || f.max !== undefined))
 
+/** ВСЕ поля типа `number` — правило «это число» обязано быть на каждом из них. */
+const numberFields = (): FieldInfo[] => allFields().filter((f) => f.type === 'number')
+
+/**
+ * Мусор, который НЕ является числом по существу.
+ *
+ * `true`/`false` и массивы — тот случай, когда штатная проверка Payload
+ * (payload/dist/utilities/isNumber.js) отвечает «число» (`Number(true)` = 1,
+ * `Number([])` = 0), и значение уходит в колонку `numeric`, где Postgres
+ * отвечает «invalid input syntax for type numeric» ⇒ 500 «Something went wrong»
+ * вместо 400 «плохой ввод». Замерено живьём на стенде 04.12: PATCH
+ * /api/matches/:id с `{"scoreOur": true, "scoreOpponent": true}` → 500.
+ */
+const JUNK_NUMBERS: [string, unknown][] = [
+  ['true', true],
+  ['false', false],
+  ['[]', []],
+  ['[5]', [5]],
+  ['{}', {}],
+]
+
 /**
  * Опции проверки — как их передаёт Payload: в `validate` приходит ...field,
  * поэтому `required`, `min` и `max` берутся из конфигурации поля.
@@ -197,6 +227,7 @@ describe('числовые границы поля на пути записи к
     // Если обход перестанет видеть коллекции (переезд папки, смена экспорта),
     // гейт обязан краснеть, а не молча зеленеть.
     expect(boundedNumberFields().length).toBeGreaterThanOrEqual(6)
+    expect(numberFields().length).toBeGreaterThanOrEqual(7)
   })
 
   it.each(boundedNumberFields().filter((f) => f.validate))(
@@ -260,4 +291,43 @@ describe('числовые границы поля на пути записи к
       expect(empty, `${key}: обязательное поле принимается без значения`).not.toBe(true)
     },
   )
+
+  // ─── «Это вообще число» (промт КАРМАНА #1455) ───────────────────────────────
+  //
+  // Штатная проверка поля типа `number` отвечает на вопрос «Number(value) — не
+  // NaN?», а `Number(true)` = 1 и `Number([])` = 0: булево и массив проходят как
+  // «число», уходят в колонку `numeric` и роняют запись на БД (500 вместо
+  // 400 «плохой ввод»). Значит у КАЖДОГО числового поля проекта должна стоять
+  // проверка, которая такой мусор отвергает.
+  //
+  // Гейт поведенческий: он ВЫЗЫВАЕТ проверку поля и смотрит результат. Вернуть
+  // штатную проверку (то есть снять канон с поля) — гейт обязан покраснеть.
+
+  it.each(numberFields())('$key: у числового поля есть проверка (канон числа)', (field) => {
+    // Проверки нет — значит правило «это число» осталось штатным, и мусор
+    // уйдёт на БД (500). Проверка есть — правило в одном месте.
+    expect(typeof field.validate, `${field.key}: у числового поля нет проверки`).toBe('function')
+  })
+
+  it.each(numberFields())('$key: мусор по существу отвергается как «не число»', async (field) => {
+    const validate = check(field)
+    const { key } = field
+    for (const [label, junk] of JUNK_NUMBERS) {
+      const result = await validate(junk, options({ ...field, required: false }))
+      expect(result, `${key}: мусор «${label}» проходит`).toBe('validation:enterNumber')
+    }
+  })
+
+  it.each(numberFields())('$key: настоящее число по-прежнему принимается', async (field) => {
+    const validate = check(field)
+    const { key, min, max } = field
+    const inside = min !== undefined ? min : 0
+    const result = await validate(inside, options({ ...field, required: false }))
+    // Отказ здесь ВОЗМОЖЕН — но только от ПРАВИЛА ПОЛЯ (например, «счёт
+    // вводится целиком»: одиночный счёт без пары отвергается правилом поля).
+    // Отказ «это не число» у настоящего числа — уже дефект.
+    expect(result, `${key}: настоящее число (${inside}) отвергается как «не число»`).not.toBe(
+      'validation:enterNumber',
+    )
+  })
 })
