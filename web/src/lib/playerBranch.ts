@@ -3,6 +3,7 @@ import type { Payload } from 'payload'
 import type { Group } from '@/payload-types'
 import { readByIdOrNull } from './dbRead'
 import { relId } from './relId'
+import { relObject } from './relObject'
 
 // КАНОН «филиал ребёнка» (ADR-0011: одна реализация правила, читают все).
 //
@@ -46,9 +47,10 @@ import { relId } from './relId'
 export const playerBranchId = (
   player: { group?: unknown; branch?: unknown } | null | undefined,
 ): number | null => {
-  const group = player?.group
-  const fromGroup =
-    typeof group === 'object' && group !== null ? relId((group as { branch?: unknown }).branch) : null
+  // Заполненная связь — по канону (lib/relObject.ts): раньше здесь стоял свой
+  // разбор `typeof group === 'object' && group !== null`. Группа, пришедшая id'ом
+  // (depth: 0), — не заполненная связь: филиал считается по `player.branch`.
+  const fromGroup = relId(relObject<{ branch?: unknown }>(player?.group)?.branch)
   return fromGroup ?? relId(player?.branch)
 }
 

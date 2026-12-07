@@ -4,6 +4,7 @@ import { looksLikeEmail } from '@/lib/emailAddress'
 import { readByIdOrNull } from '@/lib/dbRead'
 import { resolvePlayerBranch } from '@/lib/playerBranch'
 import { relId } from '@/lib/relId'
+import { relObject } from '@/lib/relObject'
 
 import { applicantUpgrade } from './applicantUpgrade'
 import { generateRawToken, hashToken } from './tokens'
@@ -69,28 +70,25 @@ export const peekInviteToken = async (
   const playerId = relId(tok.player)
   if (playerId === null) return { ok: false }
 
+  // Заполненная связь — по канону (lib/relObject.ts): раньше здесь стоял свой
+  // разбор `typeof tok.player === 'object' && tok.player !== null`.
   const player =
-    typeof tok.player === 'object' && tok.player !== null
-      ? tok.player
-      : // Сбой базы — НЕ «приглашение недействительно»: причина в журнале (канон
-        // lib/dbRead.ts). Раньше `.catch(() => null)` делал оба случая одинаковыми —
-        // родителю показывали отказ по ссылке, а по журналу было не видно, что
-        // упала база.
-        await readByIdOrNull<{ id: number; name?: string; group?: unknown }>(
-          payload,
-          { collection: 'players', id: playerId, depth: 1 },
-          {
-            context: { playerId },
-            errorText: '[invite] ребёнок не прочитан — приглашение выглядит недействительным',
-          },
-        )
+    relObject<{ id: number; name?: string; group?: unknown }>(tok.player) ??
+    // Сбой базы — НЕ «приглашение недействительно»: причина в журнале (канон
+    // lib/dbRead.ts). Раньше `.catch(() => null)` делал оба случая одинаковыми —
+    // родителю показывали отказ по ссылке, а по журналу было не видно, что
+    // упала база.
+    (await readByIdOrNull<{ id: number; name?: string; group?: unknown }>(
+      payload,
+      { collection: 'players', id: playerId, depth: 1 },
+      {
+        context: { playerId },
+        errorText: '[invite] ребёнок не прочитан — приглашение выглядит недействительным',
+      },
+    ))
   if (!player) return { ok: false }
 
-  const group = (player as { group?: unknown }).group
-  const groupName =
-    typeof group === 'object' && group !== null
-      ? ((group as { name?: string }).name ?? null)
-      : null
+  const groupName = relObject<{ name?: string }>((player as { group?: unknown }).group)?.name ?? null
 
   return {
     ok: true,
