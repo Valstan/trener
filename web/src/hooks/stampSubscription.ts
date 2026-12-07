@@ -2,7 +2,7 @@ import type { CollectionBeforeChangeHook } from 'payload'
 
 import type { Player, Subscription } from '../payload-types'
 import { adminBranchId } from '../access/roles'
-import { relId } from '../lib/relId'
+import { relId, sameId } from '../lib/relId'
 import { resolvePlayerBranch } from '../lib/playerBranch'
 
 // Штамп записи оплаты (M8 доводка 09.08), beforeChange на create:
@@ -83,7 +83,9 @@ export const stampSubscription: CollectionBeforeChangeHook<Subscription> = async
 
   // Проверка границы — ВНЕ try/catch: отказ по делу и сбой чтения больше не
   // различаются по тексту сообщения, а значит и не могут быть перепутаны.
-  if (myBranch != null && String(branchId) !== String(myBranch)) {
+  // Сравнение id'ов — по канону (lib/relId.ts, sameId). Раньше здесь стояло
+  // `String(branchId) !== String(myBranch)` — своя форма того же правила.
+  if (myBranch != null && !sameId(branchId, myBranch)) {
     throw new Error('Оплату можно записать только ребёнку своего филиала')
   }
 

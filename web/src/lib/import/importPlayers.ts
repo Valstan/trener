@@ -7,7 +7,7 @@ import { branchCanAcceptConsents } from '@/lib/legal'
 import { sendPlayerJoinEmail } from '@/lib/email/magicLinkEmail'
 import { looksLikeEmail } from '@/lib/emailAddress'
 import { groupChildren } from '@/lib/groupChildren'
-import { relId } from '@/lib/relId'
+import { relId, sameId } from '@/lib/relId'
 import { serverBase } from '@/lib/serverBase'
 
 import { normalizeSpaces, parsePlayersCsv } from './parsePlayersCsv'
@@ -57,7 +57,9 @@ const resolveScope = async (
   }
   const myBranch = adminBranchId(user)
   if (myBranch != null) {
-    if (branchId != null && String(branchId) !== String(myBranch)) {
+    // Сравнение id'ов — по канону (lib/relId.ts, sameId). Раньше здесь стояло
+    // `String(branchId) !== String(myBranch)` — своя форма того же правила.
+    if (branchId != null && !sameId(branchId, myBranch)) {
       return { ok: false, errorCode: 'forbidden' }
     }
     return { ok: true, groups: await findScopeGroups(payload, { branch: { equals: myBranch } }) }

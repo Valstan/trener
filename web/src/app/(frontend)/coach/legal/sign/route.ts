@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { adminBranchId, hasRole, isDemo, isFullOwner } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
+import { sameId } from '@/lib/relId'
 import { activeDocument, requisitesComplete } from '@/lib/legal'
 import { operatorFromBranch } from '@/lib/operator'
 import { clientMeta } from '@/lib/requestMeta'
@@ -42,7 +43,9 @@ export const POST = async (req: Request): Promise<Response> => {
     // Любой филиал — только ЖИВОЙ владелец; admin — свой. `isOwner` пропускал демо-владельца
     // (roles:['owner']) к подписи за чужой живой филиал — поддельная журнальная запись.
     const myBranch = adminBranchId(user)
-    if (!isFullOwner(user) && String(myBranch) !== String(branchId)) {
+    // Сравнение id'ов — по канону (lib/relId.ts, sameId). Раньше здесь стояло
+    // `String(myBranch) !== String(branchId)` — своя форма того же правила.
+    if (!isFullOwner(user) && !sameId(myBranch, branchId)) {
       return NextResponse.json({ ok: false }, { status: 403 })
     }
 

@@ -13,6 +13,7 @@ import {
   parseClientText,
 } from '@/lib/clientText'
 import { parentBranchIds } from '@/lib/paymentBranch'
+import { sameId } from '@/lib/relId'
 import { readJsonBody } from '@/lib/requestBody'
 
 export const POST = async (req: Request): Promise<Response> => {
@@ -59,7 +60,10 @@ export const POST = async (req: Request): Promise<Response> => {
       // Раньше здесь брался только филиал группы, и ребёнок без группы получал 403
       // при отправке из формы, которую страница ему показала (бэклог п.16).
       const branchIds = await parentBranchIds(payload, user.id)
-      if (!branchIds.includes(branchId)) return NextResponse.json({ ok: false }, { status: 403 })
+      // Сравнение id'ов — по канону (lib/relId.ts, sameId). Раньше здесь стояло
+      // строгое `branchIds.includes(branchId)` — своя форма того же правила.
+      if (!branchIds.some((id) => sameId(id, branchId)))
+        return NextResponse.json({ ok: false }, { status: 403 })
       const existing = await payload.find({ collection: 'payment-threads', where: { and: [{ parent: { equals: user.id } }, { branch: { equals: branchId } }] }, depth: 0, limit: 1, overrideAccess: true })
       // user — иначе demoGuestLimit хук не увидит демо-автора и лимит 5 не сработает (C2).
       try {

@@ -1,6 +1,7 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
 
 import { collectionDateValidate } from '@/lib/clientInput'
+import { sameId } from '@/lib/relId'
 
 import { adminOnly } from '../access/adminOnly'
 import { adminBranchId, isDemo, isFullOwner, ownerField } from '../access/roles'
@@ -15,7 +16,11 @@ const branchRequisitesField: FieldAccess = ({ req: { user }, id }) => {
   if (isFullOwner(user)) return true
   const branch = adminBranchId(user)
   if (branch == null || id == null) return false
-  return Number(branch) === Number(id)
+  // Сравнение id'ов — по канону (lib/relId.ts, sameId): «id 6» и 6 — один id.
+  // Раньше здесь стояло `Number(branch) === Number(id)`, а Number() сводил разные
+  // представления к числу (пустая строка → 0, '07' → 7) — то есть сравнение было
+  // ЛОЖЕ канона: '07' и 7 выглядели одним id.
+  return sameId(branch, id)
 }
 
 // Филиал сети (M5, docs/m5-design.md §1) — верхняя граница видимости: участник

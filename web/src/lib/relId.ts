@@ -16,21 +16,38 @@
 // Числовой id приводится к number: строковый '5' → 5, нечисловая строка → null.
 // Сравнение id'ов в проекте — числовое, поэтому разные представления одного id
 // не должны выглядеть как разные значения.
-export const relId = (v: unknown): number | null => {
-  if (v == null) return null
+//
+// «Id-часть» значения (idPart) — общий разбор для `relId` (с приведением к числу)
+// и `sameId` (без приведения, по форме представления). Вынесена отдельно, потому
+// что правило «у объекта связи — его .id» одно, а формы его использования разные.
+//
+// ⚠️ Ложное совпадение, из-за которого «id-часть» и вынесена: объект БЕЗ id (или
+// с пустым) — это «id нет», а не «какой-то id». Раньше такой объект сравнивался
+// со строкой '[object Object]', и ДВА РАЗНЫХ объекта выглядели одинаковыми.
+const idPart = (v: unknown): unknown => {
   if (typeof v === 'number') return v
-  if (typeof v === 'string') {
-    // Пустая строка — не id: Number('') даёт 0, а 0 — не существующий id.
-    // Без этой проверки пустая связь выглядела бы как «группа №0».
-    const trimmed = v.trim()
+  // Пустая (или пробельная) строка — не id: Number('') даёт 0, а 0 — не существующий
+  // id. Без этой проверки пустая связь выглядела бы как «группа №0».
+  if (typeof v === 'string') return v.trim() ? v : null
+  if (typeof v !== 'object' || v === null) return null
+  // Массив — не связь (канон lib/relObject.ts), у него нет своего id.
+  if (Array.isArray(v)) return null
+  const id = (v as { id?: unknown }).id
+  return id === undefined ? null : id
+}
+
+export const relId = (v: unknown): number | null => {
+  const part = idPart(v)
+  if (part == null) return null
+  if (typeof part === 'number') return part
+  if (typeof part === 'string') {
+    const trimmed = part.trim()
     if (!trimmed) return null
     const n = Number(trimmed)
     return Number.isFinite(n) ? n : null
   }
-  if (typeof v === 'object' && 'id' in v) {
-    return relId((v as { id: unknown }).id)
-  }
-  return null
+  // Связь внутри связи (id сам по себе объект) — разбираем дальше, тем же правилом.
+  return relId(part)
 }
 
 /**
@@ -47,8 +64,20 @@ export const relId = (v: unknown): number | null => {
  * ослабляет гейты: '6' и 6 — один и тот же id, ложное совпадение невозможно.
  *
  * ⚠️ Пустое значение — НЕ совпадение: пустая связь («группа №0») — это «нет id».
+ *
+ * ⚠️ ОБЪЕКТ СВЯЗИ сравнивается ПО СВОЕМУ id, а не как объект. Раньше сравнение шло
+ * через `String(a) === String(b)`, а `String({ id: 7 })` — это '[object Object]'.
+ * То есть ДВЕ РАЗНЫЕ связи выглядели ОДНИМ id: `sameId({ id: 7 }, { id: 8 })` давал
+ * true. Для правила «эта связь — та же?» это ложное совпадение: гейт, построенный на
+ * `sameId`, разрешил бы чужую связь. Сейчас у объекта берётся его `.id`
+ * (см. `idPart` выше), и 7 — это 7, а 8 — это 8.
  */
 export const sameId = (a: unknown, b: unknown): boolean => {
   if (a == null || b == null) return false
-  return String(a) === String(b)
+  const left = idPart(a)
+  const right = idPart(b)
+  // «Id нет» (пустая строка, объект без id, массив) — не совпадение ни с чем:
+  // два «нет id» — тоже не совпадение, а не «один и тот же id».
+  if (left == null || right == null) return false
+  return String(left) === String(right)
 }

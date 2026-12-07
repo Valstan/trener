@@ -7,6 +7,8 @@
 // Идемпотентность: повторный ack уже принятого → noop (ok, без перезаписи ackedAt).
 // superseded (перекрыто новой волной) → reject 409: клиенту нужно перечитать inbox.
 
+import { sameId } from '../relId'
+
 export type AckNotif = { parent: number | null; status: string }
 
 export type AckOutcome =
@@ -16,7 +18,9 @@ export type AckOutcome =
 
 export const decideAck = (notif: AckNotif | null, userId: number): AckOutcome => {
   if (!notif) return { action: 'reject', status: 404, reason: 'not_found' }
-  if (notif.parent !== userId) return { action: 'reject', status: 403, reason: 'forbidden' }
+  // Владение — по канону сравнения id'ов (lib/relId.ts, sameId): «id 6» и 6 — один id.
+  // Раньше здесь стояло строгое `notif.parent !== userId` — своя форма того же правила.
+  if (!sameId(notif.parent, userId)) return { action: 'reject', status: 403, reason: 'forbidden' }
   if (notif.status === 'acked') return { action: 'noop' }
   if (notif.status === 'delivered' || notif.status === 'seen') return { action: 'ack' }
   return { action: 'reject', status: 409, reason: 'stale' } // superseded

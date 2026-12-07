@@ -8,7 +8,7 @@ import { isParent } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
 import { MAX_QUESTION_BODY, clientTextBadInput, parseClientText } from '@/lib/clientText'
 import { ownChildrenWhere } from '@/lib/ownChildren'
-import { relId } from '@/lib/relId'
+import { relId, sameId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -70,7 +70,9 @@ export const POST = async (req: Request): Promise<Response> => {
         overrideAccess: true,
         disableErrors: true,
       })
-      if (s && relId(s.group) === groupId) sessionRel = sessionId
+      // Сравнение id'ов — по канону (lib/relId.ts, sameId). Раньше здесь стояло
+      // строгое `relId(s.group) === groupId` — своя форма того же правила.
+      if (s && sameId(relId(s.group), groupId)) sessionRel = sessionId
     }
 
     await payload.create({

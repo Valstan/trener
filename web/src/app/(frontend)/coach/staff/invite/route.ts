@@ -8,6 +8,7 @@ import { applicantUpgrade } from '@/lib/auth/applicantUpgrade'
 import { createLoginToken } from '@/lib/auth/magicLink'
 import { groupCoachIds } from '@/lib/coaches'
 import { sendStaffInviteEmail } from '@/lib/email/magicLinkEmail'
+import { sameId } from '@/lib/relId'
 import { parseStaffInvite } from '@/lib/staffInvite'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -54,7 +55,9 @@ export const POST = async (req: Request): Promise<Response> => {
     // Админ филиала не раздаёт роль администратора и не приглашает в чужой филиал.
     if (!owner) {
       if (input.role !== 'coach') return NextResponse.json({ ok: false, reason: 'role' }, { status: 403 })
-      if (input.branchId != null && input.branchId !== myBranch) {
+      // Сравнение id'ов — по канону (lib/relId.ts, sameId). Раньше здесь стояло
+      // строгое `input.branchId !== myBranch` — своя форма того же правила.
+      if (input.branchId != null && !sameId(input.branchId, myBranch)) {
         return NextResponse.json({ ok: false, reason: 'branch' }, { status: 403 })
       }
     }
@@ -126,7 +129,9 @@ export const POST = async (req: Request): Promise<Response> => {
       })
       for (const group of allowed.docs) {
         const coaches = groupCoachIds(group)
-        if (coaches.includes(userId)) continue
+        // Сравнение id'ов — по канону (lib/relId.ts, sameId). Раньше здесь стояло
+        // строгое `coaches.includes(userId)` — своя форма того же правила.
+        if (coaches.some((id) => sameId(id, userId))) continue
         await payload.update({
           collection: 'groups',
           id: group.id,
