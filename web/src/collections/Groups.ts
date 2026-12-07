@@ -12,6 +12,7 @@ import {
 } from '../access/roles'
 import { serverStampedField } from '../access/serverStampedField'
 import { demoGuestLimit } from '../hooks/demoGuestLimit'
+import { collectionNumberValidate } from '../lib/clientInput'
 import { relId } from '../lib/relId'
 
 // Группа (команда) детской футбольной школы: имя + филиал + тренер(ы) + состав
@@ -159,6 +160,10 @@ export const Groups: CollectionConfig = {
       label: 'Абонемент на месяц, ₽',
       min: 0,
       max: 1000000,
+      // Проверка — по канону числа (lib/clientInput.ts): «это вообще число»,
+      // обязательность и границы. Штатная проверка Payload пропускала мусор по
+      // существу (`true`, `[]`) — и запись падала уже на БД (500 вместо 400).
+      validate: collectionNumberValidate(),
       admin: {
         description:
           'Цена именно этой группы. Пусто — берётся цена филиала. Родитель видит её как «к оплате».',

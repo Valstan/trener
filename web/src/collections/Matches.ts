@@ -152,8 +152,13 @@ export const Matches: CollectionConfig = {
       // PATCH /api/matches/:id со счётом 1000 (или -1) отвечал 200 — и счёт
       // молча писался в базу (04.12, замер на стенде). Дополнительное правило
       // поля — «счёт вводится целиком» (канон счёта, lib/matches.ts).
-      validate: collectionNumberValidate((value, { siblingData }) =>
-        validateScorePair(value, siblingData?.scoreOpponent),
+      validate: collectionNumberValidate(
+        (value, { siblingData }) => validateScorePair(value, siblingData?.scoreOpponent),
+        // Границы счёта судим ТОЛЬКО по изменившемуся значению: запись, где счёт
+        // уже вышел за границу (такое значение могло попасть в базу до починки),
+        // не должна стать непробиваемой для ЛЮБОЙ правки — ровно тот случай, о
+        // котором сказано в hooks/guardSessionRange.ts.
+        { bounds: 'changed' },
       ),
     },
     {
@@ -162,8 +167,9 @@ export const Matches: CollectionConfig = {
       label: 'Голов соперник',
       min: 0,
       max: MAX_MATCH_SCORE,
-      validate: collectionNumberValidate((value, { siblingData }) =>
-        validateScorePair(value, siblingData?.scoreOur),
+      validate: collectionNumberValidate(
+        (value, { siblingData }) => validateScorePair(value, siblingData?.scoreOur),
+        { bounds: 'changed' },
       ),
     },
     {
@@ -236,6 +242,10 @@ export const Matches: CollectionConfig = {
           // Верхняя граница — из канона (lib/matches.ts): на маршрутах она была,
           // а в коллекции (админка, REST) — нет.
           max: MAX_SCORER_GOALS,
+          // Проверка — по канону числа (lib/clientInput.ts): «это вообще число»,
+          // обязательность и границы. Без неё штатная проверка Payload пропускала
+          // мусор по существу (`true`, `[]`) — и запись падала уже на БД (500).
+          validate: collectionNumberValidate(),
         },
       ],
     },

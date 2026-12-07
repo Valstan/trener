@@ -1,6 +1,6 @@
 import type { CollectionConfig, FieldAccess } from 'payload'
 
-import { collectionDateValidate } from '@/lib/clientInput'
+import { collectionDateValidate, collectionNumberValidate } from '@/lib/clientInput'
 import { sameId } from '@/lib/relId'
 
 import { adminOnly } from '../access/adminOnly'
@@ -140,6 +140,10 @@ export const Branches: CollectionConfig = {
       label: 'Абонемент на месяц, ₽',
       min: 0,
       max: 1000000,
+      // Проверка — по канону числа (lib/clientInput.ts): «это вообще число»,
+      // обязательность и границы. Штатная проверка Payload пропускала мусор по
+      // существу (`true`, `[]`) — и запись падала уже на БД (500 вместо 400).
+      validate: collectionNumberValidate(),
       admin: {
         description:
           'Цена по умолчанию для всех групп филиала. Родитель видит её как «к оплате», когда абонемент кончается или уже просрочен. У отдельной группы цену можно задать свою.',

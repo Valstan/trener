@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { adminOnly } from '../access/adminOnly'
 import { selfByUser } from '../access/scoped'
+import { collectionNumberValidate } from '../lib/clientInput'
 
 // Подписка на web-push (одна запись = один браузер/устройство пользователя).
 //
@@ -88,6 +89,11 @@ export const Devices: CollectionConfig = {
       type: 'number',
       label: 'Счётчик ошибок',
       defaultValue: 0,
+      // Проверка — по канону числа (lib/clientInput.ts). Поле пишет сервер
+      // (lib/push/send.ts: счётчик ошибок подписки), но объявлено в коллекции —
+      // и на пути записи коллекции мусор по существу (`true`, `[]`) падал бы
+      // уже на БД (500 вместо 400).
+      validate: collectionNumberValidate(),
       admin: {
         readOnly: true,
         position: 'sidebar',

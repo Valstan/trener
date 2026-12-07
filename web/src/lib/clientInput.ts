@@ -377,21 +377,40 @@ export const collectionDateValidate =
 // путях записи, а на двух из них.
 //
 // КАНОН. Проверка числа повторяет семантику штатной проверки Payload (те же
-// тексты отказа — через `req.t`) и ничего сверх неё не добавляет:
-// «поле обязательное» → «Это обязательное поле.», «это вообще число» →
-// «Пожалуйста, введите корректный номер.», границы → штатные «больше/меньше
-// допустимого значения».
+// тексты отказа — через `req.t`): «поле обязательное» → «Это обязательное
+// поле.», «это вообще число» → «Пожалуйста, введите корректный номер.»,
+// границы → штатные «больше/меньше допустимого значения».
 //
 // ГРАНИЦЫ берутся ИЗ САМОГО ПОЛЯ: Payload передаёт в опции проверки всю
 // конфигурацию поля (`...field`), поэтому `min`/`max` объявляются ОДИН раз —
 // в конфиге поля, и канон их читает, а не знает свои.
 //
+// ⚠️ ОДНО ОТЛИЧИЕ ОТ ШТАТНОЙ ПРОВЕРКИ — «это вообще число». Штатная отвечает на
+// вопрос «Number(value) — не NaN?» (payload/dist/utilities/isNumber.js), а
+// `Number(true)` = 1 и `Number([])` = 0: булево и пустой массив проходят как
+// «число», идут в колонку `numeric`, и Postgres отвечает «invalid input syntax
+// for type numeric» ⇒ 500 «Something went wrong» вместо 400 «плохой ввод».
+// Замерено живьём на стенде 04.12: PATCH /api/matches/:id с
+// `{"scoreOur": true, "scoreOpponent": true}` → 500. Класс тот же, что закрыт
+// в промтах #965 и #1032: клиентский мусор должен выглядеть как отказ по
+// вводу, а не как «ошибка сервера». Канон отвергает такое значение тем же
+// штатным текстом «введите корректный номер».
+//
+// ГРАНИЦЫ — ДВА РЕЖИМА, и это единственное, что канон делает не как Payload:
+//
+//   • `saved` (по умолчанию) — судится значение поля (Payload передаёт в
+//     проверку СЛИТОЕ значение: присланное клиентом, а если его нет —
+//     сохранённое). Это ровно поведение штатной проверки, и для полей, у
+//     которых границы не менялись, оно сохраняется;
+//   • `changed` — судится ТОЛЬКО изменившееся значение: запись, где значение
+//     уже вне границы (такое могло попасть в базу до починки), не должна
+//     стать непробиваемой для ЛЮБОЙ правки (ровно тот случай, о котором
+//     сказано в hooks/guardSessionRange.ts). Этот режим — у полей счёта.
+//
 // ЧТО НЕ МЕНЯЕТСЯ. Для валидного ввода поведение прежнее: те же значения
-// принимаются, те же отказы с теми же текстами. Судится ТОЛЬКО изменившееся
-// значение: Payload проверяет и СОХРАНЁННОЕ значение поля, а судить его
-// нельзя — иначе запись, где счёт уже вышел за границу (такое значение могло
-// попасть в базу до починки), стала бы непробиваемой для ЛЮБОЙ правки (ровно
-// тот случай, о котором сказано в hooks/guardSessionRange.ts).
+// принимаются, те же отказы с теми же текстами. Изменился только ответ на
+// МУСОР, который раньше ронял запись на базе: 500 → 400 «введите корректный
+// номер». Значения границ, их объявление и смысл — прежние.
 //
 // Гейт на возврат копии правила и на потерю границ —
 // collections/collectionNumber.gates.test.ts.
@@ -433,14 +452,51 @@ export type CollectionNumberExtra = (
 ) => true | string
 
 /**
- * Число ли значение — ровно по смыслу штатной проверки Payload
- * (payload/dist/utilities/isNumber.js): пустая строка и null/undefined — не
- * число; остальное — число, если `Number(value)` не NaN.
+ * Настоящее ли число — то, которое БД примет в колонку `numeric`.
+ *
+ * Отличие от штатной проверки Payload (`isNumber`,
+ * payload/dist/utilities/isNumber.js) — ровно одно, но стоит 500-й ошибки:
+ * `true`, `false` и массивы (`[]`, `[5]`) проходят там как «число»
+ * (`Number(true)` = 1, `Number([])` = 0), уходят в колонку `numeric` и роняют
+ * запись на базе («invalid input syntax for type numeric») — то есть клиентский
+ * мусор выглядит как «ошибка сервера», а не как отказ по вводу.
+ *
+ * Правило: число — настоящее число; строка — строка, которая в это число
+ * разбирается (Payload приводит строку к числу сам, до проверки); всё
+ * остальное (булево, массив, объект, функция) — не число.
  */
-const isNumberValue = (value: unknown): boolean => {
-  if (value === null || value === undefined) return false
-  if (typeof value === 'string' && value.trim() === '') return false
-  return !Number.isNaN(Number(value))
+const isRealNumber = (value: unknown): boolean => {
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if (!trimmed) return false
+    return Number.isFinite(Number(trimmed))
+  }
+  return false
+}
+
+/**
+ * «Значения нет» — так же, как у штатной проверки Payload: null, undefined и
+ * пустая строка (в том числе из одних пробелов). Для необязательного поля это
+ * штатный исход («значение не задано»), для обязательного — отказ.
+ */
+const isEmptyNumber = (value: unknown): boolean =>
+  value === null || value === undefined || (typeof value === 'string' && value.trim() === '')
+
+/**
+ * Как поле судит границы.
+ *
+ * • `saved` — как штатная проверка Payload: судится значение поля (слитое:
+ *   присланное клиентом, а если его нет — сохранённое);
+ * • `changed` — судится ТОЛЬКО изменившееся значение: запись с нестандартным
+ *   значением не должна становиться непробиваемой для ЛЮБОЙ правки.
+ */
+type CollectionNumberBounds = 'saved' | 'changed'
+
+/** Настройка правила поля числа. */
+export type CollectionNumberRule = {
+  /** Как судить границы `min`/`max`. По умолчанию — `saved` (как у Payload). */
+  bounds?: CollectionNumberBounds
 }
 
 /**
@@ -452,21 +508,31 @@ const isNumberValue = (value: unknown): boolean => {
  *
  *     validate: collectionNumberValidate((value, { siblingData }) => …)
  *
+ * Отличие от штатной проверки одно: мусор, который не является числом по
+ * существу (`true`, `[]`), отвергается отказом «введите корректный номер», а не
+ * уходит в колонку `numeric` и роняет запись на базе (500). Разбор — в шапке
+ * раздела.
+ *
  * @param extra дополнительное правило поля (например, «счёт вводится целиком»)
+ * @param rule как судить границы (по умолчанию — как у Payload)
  */
 export const collectionNumberValidate =
-  (extra?: CollectionNumberExtra) =>
+  (extra?: CollectionNumberExtra, rule?: CollectionNumberRule) =>
   (value: unknown, options: CollectionNumberOptions): true | string => {
     const { req, previousValue, required, min, max } = options
-    // 1. «поле обязательное» — штатная проверка Payload отдаёт это ТЕКСТОМ
+    // 1. «значения нет» — штатная проверка Payload отдаёт это ТЕКСТОМ
     //    «Это обязательное поле.». Кастомная проверка её вытесняет, поэтому
     //    повторяем здесь — иначе required перестаёт проверяться вовсе.
-    if (!value && !isNumberValue(value)) return required ? req.t('validation:required') : true
-    // 2. «это вообще число» — тот же отказ, что у штатной проверки Payload.
-    if (!isNumberValue(value)) return req.t('validation:enterNumber')
-    // 3. Границы `min`/`max` — штатные и тоже вытеснялись. Судится ТОЛЬКО
-    //    изменившееся значение: сохранённое судить нельзя (см. абзац выше).
-    if (value !== previousValue) {
+    if (isEmptyNumber(value)) return required ? req.t('validation:required') : true
+    // 2. «это вообще число» — тот же отказ, что у штатной проверки Payload, но
+    //    мусор по существу (булево, массив) отвергается ЗДЕСЬ, а не на базе.
+    if (!isRealNumber(value)) return req.t('validation:enterNumber')
+    // 3. Границы `min`/`max` — штатные и тоже вытеснялись. В режиме `saved`
+    //    судится значение поля (Payload передаёт сюда слитое значение), в
+    //    режиме `changed` — только изменившееся (сохранённое судить нельзя,
+    //    см. абзац выше в шапке раздела).
+    const judgeBounds = rule?.bounds === 'changed' ? value !== previousValue : true
+    if (judgeBounds) {
       const number = parseFloat(String(value))
       if (typeof max === 'number' && number > max) {
         return req.t('validation:greaterThanMax', { label: req.t('general:value'), max, value })
