@@ -16,10 +16,20 @@
 # приватные диапазоны IPv4, CI-локальный ssh-алиас TRENERBOX (определён в том же workflow
 # из secrets), root:root, системные пользователи.
 #
+# Контроль непустого результата (#262): пустой вывод шаблона читается как «чисто»,
+# а это может быть и «шаблон сломан» (G286 — grep -i не матчит кириллицу;
+# G288 — rg слеп к путям с ведущим слешем). Поэтому каждый шаблон сначала
+# проверяется на строке, которая ТОЧНО под него подходит: не поймал — гейт слепой,
+# и это ПАДЕНИЕ гейта, а не «чисто».
+#
 # Запуск: bash scripts/recon-lint.sh   (из любого места внутри репо; exit 1 при находках)
 
 set -u
-cd "$(git rev-parse --show-toplevel)"
+# Вне git-репозитория скрипту нечего проверять — и без этой проверки он уходил
+# дальше с пустым списком файлов и висёл на stdin (xargs без -r звал grep без файлов).
+TOP="$(git rev-parse --show-toplevel 2>/dev/null)" || TOP=""
+[ -n "$TOP" ] || { echo "recon-lint: не git-репозиторий — проверять нечего."; exit 1; }
+cd "$TOP"
 
 # Кириллические классы в регэкспах ([Бб]окс…) требуют UTF-8-локали; на раннере по умолчанию
 # она есть, но фиксируем явно, если доступна.
@@ -33,9 +43,29 @@ FILES=$(git ls-files -z | tr '\0' '\n' \
   | grep -v -E '\.(png|jpg|jpeg|webp|ico|svg|woff2?|ttf|pdf)$' \
   | grep -v -E '(^|/)pnpm-lock\.yaml$')
 
-g() { # grep по всем отслеживаемым файлам; $@ — аргументы grep
-  printf '%s\n' "$FILES" | xargs -d '\n' grep -n "$@" 2>/dev/null
-  return 0
+scan() { # $1 — список файлов; дальше — аргументы grep
+  local list="$1"; shift
+  [ -n "$list" ] || return 0
+  printf '%s\n' "$list" | xargs -d '\n' -r grep -n "$@" 2>/dev/null
+}
+
+# Каждая категория — отдельная функция: одну и ту же цепочку применяем и к реальным
+# файлам, и к контрольной строке. Иначе «контроль» проверял бы не тот шаблон.
+cat_tech() { scan "$1" -E '[0-9a-f]{8,}\.(vps|srv|host)\.|[a-z0-9-]+\.vps\.[a-z0-9.-]+'; }
+cat_box()  { scan "$1" -E '[Бб]окс[а-я]*[ -]?[0-9]|\b[Bb]ox[ -]?[0-9]'; }
+cat_ipv4() {
+  scan "$1" -E '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' \
+  | grep -v -E '\b(127\.[0-9.]+|0\.0\.0\.0|10\.[0-9.]+|192\.168\.[0-9.]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9.]+)\b'
+}
+cat_home() { scan "$1" -E '/home/[a-z][a-z0-9_-]+/'; }
+cat_ssh()  {
+  scan "$1" -E '\b(ssh|scp|rsync)\b[^|;&]*\b[A-Z][A-Z0-9_]{2,}\b' \
+  | grep -v -E 'TRENERBOX|<box>|\$\{?[A-Z]' \
+  | grep -E '\b(ssh|scp|rsync)\b( +-[A-Za-z]+( +[^ ]+)?)* +[A-Z][A-Z0-9_]{2,}\b|[A-Z][A-Z0-9_]{2,}:'
+}
+cat_user() {
+  scan "$1" -E '(^|[^A-Za-z:])(User=|User +|root:)[a-z][a-z0-9_-]+\b' \
+  | grep -v -E 'root:root|__DEPLOY_USER__|<deploy-user>|User=(postgres|www-data|nobody)\b'
 }
 
 hits=0
@@ -48,30 +78,53 @@ report() { # $1 — категория, $2 — найденные строки (
 }
 
 # 1. Технический хостнейм VPS (hex-идентификатор + .vps./.srv./.host.) и любые *.vps.* хосты.
-report 'tech-hostname (VPS)' "$(g -E '[0-9a-f]{8,}\.(vps|srv|host)\.|[a-z0-9-]+\.vps\.[a-z0-9.-]+')"
+report 'tech-hostname (VPS)' "$(cat_tech "$FILES")"
 
 # 2. Имя бокса с номером: «Бокс 1», «Box-2», «box1» (grep -i не складывает кириллицу → явные классы).
-report 'box-name' "$(g -E '[Бб]окс[а-я]*[ -]?[0-9]|\b[Bb]ox[ -]?[0-9]')"
+report 'box-name' "$(cat_box "$FILES")"
 
 # 3. Публичные IPv4 (не loopback / не приватные / не 0.0.0.0). Версии вида a.b.c.d — разбираются руками.
-report 'public-ipv4' "$(g -E '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b' \
-  | grep -v -E '\b(127\.[0-9.]+|0\.0\.0\.0|10\.[0-9.]+|192\.168\.[0-9.]+|172\.(1[6-9]|2[0-9]|3[01])\.[0-9.]+)\b')"
+report 'public-ipv4' "$(cat_ipv4 "$FILES")"
 
 # 4. Домашний каталог реального пользователя (/home/<имя>/); плейсхолдеры <deploy-user> / __DEPLOY_HOME__ не ловятся.
-report 'home-path' "$(g -E '/home/[a-z][a-z0-9_-]+/')"
+report 'home-path' "$(cat_home "$FILES")"
 
 # 5. SSH/SCP/rsync к алиасу прод-бокса (алиасы в этом проекте — ЗАГЛАВНЫЕ); TRENERBOX — CI-локальный, из secrets.
-report 'ssh-alias' "$(g -E '\b(ssh|scp|rsync)\b[^|;&]*\b[A-Z][A-Z0-9_]{2,}\b' \
-  | grep -v -E 'TRENERBOX|<box>|\$\{?[A-Z]' \
-  | grep -E '\b(ssh|scp|rsync)\b( +-[A-Za-z]+( +[^ ]+)?)* +[A-Z][A-Z0-9_]{2,}\b|[A-Z][A-Z0-9_]{2,}:')"
+report 'ssh-alias' "$(cat_ssh "$FILES")"
 
 # 6. Unix-пользователь бокса в юнитах/правах (User=..., root:<user>); root:root и плейсхолдеры не ловятся.
-report 'unix-user' "$(g -E '(^|[^A-Za-z:])(User=|User +|root:)[a-z][a-z0-9_-]+\b' \
-  | grep -v -E 'root:root|__DEPLOY_USER__|<deploy-user>|User=(postgres|www-data|nobody)\b')"
+report 'unix-user' "$(cat_user "$FILES")"
+
+# ── Контроль: те же шаблоны по заведомо совпадающим строкам ──────────────────
+# Пустой результат шаблона читается как «чисто». Если шаблон при этом сломан
+# (кириллица в локали без UTF-8, путь с ведущим слешем, опечатка в классе) —
+# гейт молча пропускает находку. Контроль ловит это ДО вывода «чисто».
+CONTROL="$(mktemp)"
+trap 'rm -f "$CONTROL"' EXIT
+cat > "$CONTROL" <<'CTRL'
+abcdef12.vps.example.com
+Бокс 1
+203.0.113.7
+/home/alice/
+ssh PRODALIAS
+User=deployer
+CTRL
+
+control_fail=0
+for c in tech box ipv4 home ssh user; do
+  n="$(cat_$c "$CONTROL" | wc -l | tr -d ' ')"
+  if [ "${n:-0}" -eq 0 ]; then
+    echo "== control-blind: $c"
+    echo "recon-lint: шаблон «$c» не ловит заведомо подходящую строку — гейт СЛЕПОЙ."
+    echo "recon-lint: пустой результат такого шаблона читался бы как «чисто» (пусто ≠ отсутствие находок)."
+    control_fail=1
+  fi
+done
+[ "$control_fail" -eq 0 ] || exit 1
 
 if [ "$hits" -gt 0 ]; then
   echo
   echo "recon-lint: $hits строк(и) с инфра-деталями в отслеживаемых файлах (см. AGENTS.md → «Публичный репозиторий — recon-поверхность»)."
   exit 1
 fi
-echo "recon-lint: чисто"
+echo "recon-lint: чисто (контроль шаблонов пройден)"
