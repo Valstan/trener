@@ -8,9 +8,9 @@
 > [`scope-ladder-2026-12-01.md`](scope-ladder-2026-12-01.md) — разбор #424 · `git log` — история правок.
 > Потолки файлов памяти — мандат Мозга 30.11 (D-265), гейт `scripts/memory-lint.sh`.
 
-**Status:** 🟡 Нить «письма Мозга — закрытие compliance-долгов»: правки в PR (ветка
-`chore/close-brain-directives-2026-12-09`), сводный ответ Мозгу от 09.12; **не слито**
-(слив = автодеплой, прод не трогали).
+**Status:** 🟡 Нить «письма Мозга — закрытие compliance-долгов»: правки в PR **#361** (ветка
+`chore/close-brain-directives-2026-12-09`), сводный ответ Мозгу от 09.12; **CI зелёный**
+(audit, gitleaks, web-quality), **не слито** (слив = автодеплой, прод не трогали).
 **Updated:** 2026-12-09, PC79
 **Branch:** `chore/close-brain-directives-2026-12-09` (от `main` @ `8c41fad`)
 
