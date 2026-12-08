@@ -8,7 +8,7 @@ import { isParent, isPending } from '@/access/roles'
 import type { Group } from '@/payload-types'
 import { parseIdParam } from '@/lib/clientInput'
 import { readByIdOrNull } from '@/lib/dbRead'
-import { relId } from '@/lib/relId'
+import { relId, sameId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 import { threadMessages, type ThreadMessage } from '@/lib/threadMessages'
 
@@ -44,7 +44,11 @@ const ParentThreadPage = async ({ params }: { params: Promise<{ id: string }> })
     overrideAccess: true,
     disableErrors: true,
   })
-  if (!question || relId(question.parent) !== user.id) notFound()
+  // Владение — по канону сравнения id'ов (lib/relId.ts, sameId): «6» и 6 — один id.
+  // Раньше стояло `relId(question.parent) !== user.id` — своя форма того же правила:
+  // левая часть приводилась к числу, а `user.id` сравнивался как есть, и строковый
+  // id выглядел чужим (страница 404 на СВОЕЙ нитке).
+  if (!question || !sameId(question.parent, user.id)) notFound()
 
   // Обогащающее чтение (подпись: название группы). «Группы нет» — тихий null, а
   // сбой базы — причина в журнале (канон lib/dbRead.ts). Раньше тут стояло

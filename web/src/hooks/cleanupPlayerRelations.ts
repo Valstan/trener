@@ -1,6 +1,6 @@
 import type { CollectionBeforeDeleteHook } from 'payload'
 
-import { relId } from '../lib/relId'
+import { sameId } from '../lib/relId'
 
 import { deleteRelationsBestEffort } from './cleanupRelations'
 
@@ -47,7 +47,12 @@ export const cleanupPlayerRelations: CollectionBeforeDeleteHook = async ({
       overrideAccess: true,
     })
     for (const match of affected.docs) {
-      const scorers = (match.scorers ?? []).filter((s) => relId(s.player) !== id)
+      // Ребёнок в составе авторов — по канону сравнения id'ов (lib/relId.ts,
+      // sameId). Раньше стояло `relId(s.player) !== id`: левая часть приводилась
+      // к числу, а `id` из beforeDelete-хука — это `number | string` (локальный
+      // API не санитизирует id), и при строковом id удаляемый ребёнок оставался
+      // в списке авторов голов матча («гол забил — (пусто)» не чистилось).
+      const scorers = (match.scorers ?? []).filter((s) => !sameId(s.player, id))
       await payload.update({
         collection: 'matches',
         id: match.id,

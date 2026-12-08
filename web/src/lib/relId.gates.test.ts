@@ -32,8 +32,22 @@ import { sameId } from './relId'
 // же?» это ложное совпадение — гейт, построенный на `sameId`, разрешил бы чужую
 // связь. Теперь объект сравнивается по своему `.id`.
 //
+// Промт КАРМАНА #1460 — последние остатки. Правило «сравнение id'ов — числовое»
+// (docs/project-lens.md) объявляло канон `lib/relId.ts`, но канон РАЗБОРА связи
+// (`relId`) кое-где подставляли прямо в СРАВНЕНИЕ — мимо канона СРАВНЕНИЯ
+// (`sameId`):
+//
+//   • `relId(a) === b` — левая часть приведена к числу, а правая сравнивается
+//     «как есть»: строка с числом выглядит чужим id (7 мест);
+//   • `relId(a) === relId(b)` — обе части приведены, но сравнение всё равно идёт
+//     мимо `sameId`, а значит «нет связи с обеих сторон» считается совпадением
+//     (а канон говорит обратное: «id нет» — не совпадение).
+//
+// Гейт на эти формы НЕ ЛОВИЛ: он проверял только `String()`/`Number()`/`includes`.
+// Возврат любой из форм выше оставался незамеченным — теперь ловится.
+//
 // Приёмка мутационная: вернуть любую из форм выше (String()/Number(), includes,
-// «сырое» сравнение) — этот тест обязан покраснеть.
+// «сырое» сравнение, `relId(a) === b`) — этот тест обязан покраснеть.
 
 const SRC = fileURLToPath(new URL('..', import.meta.url)) // web/src
 const SELF = 'relId.gates.test.ts'
@@ -47,17 +61,25 @@ const CANON = 'lib/relId.ts'
  * (String()/Number(), includes по списку id'ов), проверяются глобально — ниже.
  */
 const ID_COMPARE_CONSUMERS = [
+  'app/(frontend)/chat/[id]/page.tsx',
   'app/(frontend)/coach/announcement/route.ts',
   'app/(frontend)/coach/announcements/AnnouncementComposer.tsx',
   'app/(frontend)/coach/legal/sign/route.ts',
   'app/(frontend)/coach/player-group/route.ts',
   'app/(frontend)/coach/staff/StaffInviteForm.tsx',
   'app/(frontend)/coach/staff/invite/route.ts',
+  'app/(frontend)/parent/ask/[id]/page.tsx',
+  'app/(frontend)/parent/payments/page.tsx',
+  'app/(frontend)/parent/question/[id]/reply/route.ts',
   'app/(frontend)/parent/question/route.ts',
+  'app/(frontend)/parent/rsvp/route.ts',
   'app/(frontend)/payment-chat/message/route.ts',
   'collections/Branches.ts',
+  'collections/Consents.ts',
+  'hooks/cleanupPlayerRelations.ts',
   'hooks/fanOutPaymentMessage.ts',
   'hooks/stampSubscription.ts',
+  'lib/auth/invite.ts',
   'lib/import/importPlayers.ts',
   'lib/matches.ts',
   'lib/notifications/ack.ts',
@@ -84,15 +106,108 @@ const ID_LISTS = [
   'targets.branches',
 ]
 
+/**
+ * Сравнивается ли разобранный каноном id (`relId(...)`) с чем-то ещё?
+ *
+ * Форма `relId(a) === b` требует знать, где кончился вызов `relId(...)` — а он
+ * может содержать вложенные скобки (`relId((player as { parent?: unknown })
+ * .parent)`). На регулярке это даёт катастрофический бэктрекинг (гейт падал по
+ * таймауту), поэтому вызов и его закрывающая скобка ищутся РАЗБОРОМ КОДА — линейно.
+ *
+ * Обе стороны — «id нет» (null) — это не сравнение, а проверка наличия связи
+ * (`relId(x) == null`): такая форма законная, и гейт копией правила её не считает.
+ */
+const COMPARISON_OPERATORS = ['===', '!==', '==', '!='] as const
+
+/** Позиции открывающих скобок вызовов `relId(`. */
+const relIdCallOpenings = (code: string): number[] => {
+  const out: number[] = []
+  const re = /\brelId\s*\(/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(code)) !== null) out.push(m.index + m[0].length - 1)
+  return out
+}
+
+/** Позиция скобки, закрывающей вызов с открывающей скобкой в `open`. */
+const closingParen = (code: string, open: number): number => {
+  let depth = 0
+  for (let i = open; i < code.length; i += 1) {
+    if (code[i] === '(') depth += 1
+    else if (code[i] === ')') {
+      depth -= 1
+      if (depth === 0) return i
+    }
+  }
+  return -1
+}
+
+/** Оператор сравнения сразу ПОСЛЕ `pos` (пробелы пропускаются) — или null. */
+const operatorAfter = (code: string, pos: number): { op: string; at: number } | null => {
+  let i = pos + 1
+  while (i < code.length && /\s/.test(code[i])) i += 1
+  for (const op of COMPARISON_OPERATORS) {
+    if (code.startsWith(op, i)) return { op, at: i }
+  }
+  return null
+}
+
+/** Оператор сравнения сразу ПЕРЕД `pos` (пробелы пропускаются) — или null. */
+const operatorBefore = (code: string, pos: number): { op: string; at: number } | null => {
+  let i = pos - 1
+  while (i >= 0 && /\s/.test(code[i])) i -= 1
+  for (const op of COMPARISON_OPERATORS) {
+    if (code.slice(i - op.length + 1, i + 1) === op) return { op, at: i - op.length + 1 }
+  }
+  return null
+}
+
+/** Операнд справа от оператора — начинается ли он с `null`/`undefined`. */
+const rightOperandIsNull = (code: string, at: number, op: string): boolean =>
+  /^\s*(?:null|undefined)\b/.test(code.slice(at + op.length, at + op.length + 20))
+
+/** Операнд слева от оператора — заканчивается ли он на `null`/`undefined`. */
+const leftOperandIsNull = (code: string, at: number): boolean =>
+  /(^|[^\w$.])(?:null|undefined)\s*$/.test(code.slice(Math.max(0, at - 30), at))
+
+/** Сравнивается ли `relId(...)` с чем-то ещё (см. выше). */
+const comparesRelId = (code: string): boolean => {
+  for (const open of relIdCallOpenings(code)) {
+    const close = closingParen(code, open)
+    if (close < 0) continue
+    // Вызов СЛЕВА от оператора: `relId(a) === b`.
+    const after = operatorAfter(code, close)
+    if (after) {
+      if (!rightOperandIsNull(code, after.at, after.op)) return true
+      continue
+    }
+    // Вызов СПРАВА от оператора: `b === relId(a)`.
+    const before = operatorBefore(code, open)
+    if (before && !leftOperandIsNull(code, before.at)) return true
+  }
+  return false
+}
+
 /** Формы копии сравнения id'ов, которые узнаются машиной. */
-const COPY_COMPARE_FORMS: { form: string; re: RegExp }[] = [
+const COPY_COMPARE_FORMS: { form: string; test: (code: string) => boolean }[] = [
   {
     form: 'String(a) === String(b)',
-    re: /String\s*\(\s*[\w.]+\s*\)\s*(?:===|!==)\s*String\s*\(/,
+    test: (code) => /String\s*\(\s*[\w.]+\s*\)\s*(?:===|!==)\s*String\s*\(/.test(code),
   },
   {
     form: 'Number(a) === Number(b)',
-    re: /Number\s*\(\s*[\w.]+\s*\)\s*(?:===|!==)\s*Number\s*\(/,
+    test: (code) => /Number\s*\(\s*[\w.]+\s*\)\s*(?:===|!==)\s*Number\s*\(/.test(code),
+  },
+  {
+    // Промт КАРМАНА #1460: id, разобранный каноном, сравнивался с «сырым»
+    // значением — левая часть приведена к числу, а правая сравнивалась как есть.
+    form: 'relId(a) === b',
+    test: comparesRelId,
+  },
+  {
+    // Там же: `relId(a) === relId(b)` — обе части приведены, но сравнение идёт
+    // мимо `sameId`, а «нет связи с обеих сторон» считается совпадением.
+    form: 'b === relId(a)',
+    test: comparesRelId,
   },
 ]
 
@@ -112,14 +227,25 @@ const walk = (dir: string): string[] => {
   return out
 }
 
-const sources = (): { rel: string; code: string }[] =>
-  walk(SRC)
-    .filter((file) => !file.endsWith('.test.ts') && !file.endsWith('.test.tsx'))
-    .filter((file) => !file.endsWith(SELF))
-    .map((file) => ({
-      rel: relative(SRC, file).split(sep).join('/'),
-      code: readFileSync(file, 'utf8'),
-    }))
+/**
+ * Исходники проекта — читаются ОДИН раз на прогон: гейт проходит по ним
+ * несколько раз (по форме на форму), и перечитывать сотни файлов каждый раз
+ * не нужно.
+ */
+let cachedSources: { rel: string; code: string }[] | null = null
+
+const sources = (): { rel: string; code: string }[] => {
+  if (!cachedSources) {
+    cachedSources = walk(SRC)
+      .filter((file) => !file.endsWith('.test.ts') && !file.endsWith('.test.tsx'))
+      .filter((file) => !file.endsWith(SELF))
+      .map((file) => ({
+        rel: relative(SRC, file).split(sep).join('/'),
+        code: readFileSync(file, 'utf8'),
+      }))
+  }
+  return cachedSources
+}
 
 const read = (relPath: string): string => readFileSync(`${SRC}/${relPath}`, 'utf8')
 
@@ -173,14 +299,21 @@ describe('канон сравнения id\'ов (ADR-0011)', () => {
     )
   })
 
-  it.each(COPY_COMPARE_FORMS)('своей формы сравнения id\'ов ($form) в проекте нет', (copy) => {
-    const offenders = sources()
-      // Канон исключён: `sameId` САМ сравнивает по строке — это и есть правило.
-      .filter(({ rel }) => rel !== CANON)
-      .filter(({ code }) => copy.re.test(stripComments(code)))
-      .map(({ rel }) => rel)
-    expect(offenders).toEqual([])
-  })
+  it.each(COPY_COMPARE_FORMS)(
+    'своей формы сравнения id\'ов ($form) в проекте нет',
+    (copy) => {
+      const offenders = sources()
+        // Канон исключён: `sameId` САМ сравнивает по строке — это и есть правило.
+        .filter(({ rel }) => rel !== CANON)
+        .filter(({ code }) => copy.test(stripComments(code)))
+        .map(({ rel }) => rel)
+      expect(offenders).toEqual([])
+    },
+    // Тест проходит по ВСЕМ файлам проекта — на локальной машине это секунды,
+    // а дефолтный таймаут vitest — 5 с: гейт должен иметь запас, а не висеть
+    // на грани.
+    30_000,
+  )
 
   it('членства в списках id\'ов через includes в проекте нет', () => {
     const offenders = sources()

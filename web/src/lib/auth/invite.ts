@@ -3,7 +3,7 @@ import type { Payload } from 'payload'
 import { looksLikeEmail } from '@/lib/emailAddress'
 import { readByIdOrNull } from '@/lib/dbRead'
 import { resolvePlayerBranch } from '@/lib/playerBranch'
-import { relId } from '@/lib/relId'
+import { relId, sameId } from '@/lib/relId'
 import { relObject } from '@/lib/relObject'
 
 import { applicantUpgrade } from './applicantUpgrade'
@@ -206,7 +206,10 @@ export const linkPlayerToUser = async (
   // другому аккаунту» (409), и привязка не проходила. Теперь обе стороны нормализованы.
   const currentParent = relId((player as { parent?: unknown }).parent)
   const targetParent = relId(userId)
-  if (currentParent !== null && currentParent !== targetParent) {
+  // «у ребёнка уже есть родитель, и это НЕ я» — по канону сравнения id'ов
+  // (lib/relId.ts, sameId). Раньше стояло `currentParent !== targetParent` —
+  // своя форма того же правила (сравнение приведённых к числу id'ов мимо канона).
+  if (currentParent !== null && !sameId(currentParent, targetParent)) {
     return { ok: false, reason: 'claimed' }
   }
   if (currentParent === null) {
