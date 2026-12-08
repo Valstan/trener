@@ -10,7 +10,7 @@ import { feeForGroup, formatFee } from '@/lib/fee'
 import { formatRuDate } from '@/lib/formatDate'
 import { LATEST_SUBSCRIPTION_SORT, latestSubscriptionsByPlayer } from '@/lib/latestSubscription'
 import { sumAmounts } from '@/lib/paymentTotals'
-import { relId } from '@/lib/relId'
+import { relId, sameId } from '@/lib/relId'
 import { STATUS_VIEW, subscriptionStatus } from '@/lib/subscriptionStatus'
 import { requireConsentPage } from '@/lib/consentGate'
 
@@ -154,7 +154,10 @@ const ParentPaymentsPage = async () => {
           <h2 className="section-title">История платежей</h2>
           <div className="stack-sm">
             {subs.docs.map((s) => {
-              const name = players.docs.find((p) => p.id === relId(s.player))?.name ?? 'ребёнок'
+              // Ребёнок в истории платежей — по канону сравнения id'ов
+              // (lib/relId.ts, sameId): «6» и 6 — один id. Раньше стояло
+              // `p.id === relId(s.player)` — своя форма того же правила.
+              const name = players.docs.find((p) => sameId(p.id, s.player))?.name ?? 'ребёнок'
               return (
                 <article key={s.id} className="card stack-sm">
                   <div className="row-between" style={{ alignItems: 'baseline' }}>

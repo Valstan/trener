@@ -8,7 +8,7 @@ import { isChild, isCoach, isOwner, isParent, isPending } from '@/access/roles'
 import { authorLabel } from '@/lib/authorName'
 import { parseIdParam } from '@/lib/clientInput'
 import { formatRuDateTime } from '@/lib/formatDate'
-import { relId } from '@/lib/relId'
+import { relId, sameId } from '@/lib/relId'
 import { requireConsentPage } from '@/lib/consentGate'
 
 import { AppShell, CHILD_TABS, COACH_TABS, PARENT_TABS, type Tab } from '../../components/AppShell'
@@ -94,7 +94,11 @@ const TopicPage = async ({ params }: { params: Promise<{ id: string }> }) => {
       ) : (
         <div className="stack-sm">
           {messages.docs.map((m) => {
-            const mine = relId(m.author) === user.id
+            // «Моё сообщение» — по канону сравнения id'ов (lib/relId.ts, sameId).
+            // Раньше стояло `relId(m.author) === user.id` — своя форма того же
+            // правила: левая часть приводилась к числу, а `user.id` сравнивался
+            // как есть, и при строковом id своё сообщение выглядело чужим.
+            const mine = sameId(m.author, user.id)
             return (
               <article
                 key={m.id}

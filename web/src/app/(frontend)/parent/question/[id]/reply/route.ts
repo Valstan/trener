@@ -7,7 +7,7 @@ import { apiErrorResponse } from '@/lib/apiErrorResponse'
 import { isParent } from '@/access/roles'
 import { parseIdParam } from '@/lib/clientInput'
 import { MAX_REPLY_BODY, clientTextBadInput, parseClientText } from '@/lib/clientText'
-import { relId } from '@/lib/relId'
+import { relId, sameId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -53,7 +53,9 @@ export const POST = async (req: Request, ctx: { params: Promise<{ id: string }> 
       overrideAccess: true,
       disableErrors: true,
     })
-    if (!question || relId(question.parent) !== user.id) {
+    // Владение — по канону сравнения id'ов (lib/relId.ts, sameId): «6» и 6 — один id.
+    // Раньше стояло `relId(question.parent) !== user.id` — своя форма того же правила.
+    if (!question || !sameId(question.parent, user.id)) {
       return NextResponse.json({ ok: false }, { status: 404 })
     }
 

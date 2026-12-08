@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 
 import { isParent } from '@/access/roles'
 import { parseIdNumber } from '@/lib/clientInput'
-import { relId } from '@/lib/relId'
+import { sameId } from '@/lib/relId'
 import { consentRequiredResponse } from '@/lib/consentGate'
 import { readJsonBody } from '@/lib/requestBody'
 
@@ -53,7 +53,11 @@ export const POST = async (req: Request): Promise<Response> => {
       overrideAccess: true,
       disableErrors: true,
     })
-    if (!player || relId(player.parent) !== user.id) return NextResponse.json({ ok: false }, { status: 403 })
+    // Сравнение id'ов — по канону (lib/relId.ts, sameId): «6» и 6 — один id.
+    // Раньше здесь стояло `relId(player.parent) !== user.id` — своя форма того же
+    // правила: она приводила ЛЕВУЮ сторону к числу, а ПРАВУЮ (user.id) сравнивала
+    // как есть, и строка с числом выглядели разными id.
+    if (!player || !sameId(player.parent, user.id)) return NextResponse.json({ ok: false }, { status: 403 })
 
     // Аудит #057 (векторы b, c): тренировка должна быть ИЗ ГРУППЫ ребёнка. Раньше
     // sessionId не сверялся ни с существованием, ни с группой — родитель писал
@@ -69,7 +73,8 @@ export const POST = async (req: Request): Promise<Response> => {
       disableErrors: true,
     })
     if (!session) return NextResponse.json({ ok: false }, { status: 404 })
-    if (relId(session.group) !== relId(player.group)) {
+    // Та же группа — по канону id'ов (lib/relId.ts, sameId).
+    if (!sameId(session.group, player.group)) {
       return NextResponse.json({ ok: false }, { status: 400 })
     }
 

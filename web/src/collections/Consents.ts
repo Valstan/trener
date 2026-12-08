@@ -4,7 +4,7 @@ import { adminOnly } from '../access/adminOnly'
 import { ownRecordsScope } from '../access/readScope'
 import { adminOrStaffField, hasRole, isParent } from '../access/roles'
 import { CONSENT_POLICY_VERSION } from '../lib/consent'
-import { relId } from '../lib/relId'
+import { relId, sameId } from '../lib/relId'
 
 // Согласие родителя/законного представителя на обработку ПДн ребёнка (152-ФЗ).
 // ← Sabantuy Registrations.ts, ужесточено для детских данных.
@@ -41,7 +41,13 @@ const createConsent: Access = ({ req: { user }, data }) => {
   if (!isParent(user)) return false
   const raw = (data as { parent?: unknown } | undefined)?.parent
   const parentId = relId(raw)
-  return parentId != null && parentId === relId(user.id)
+  // «согласие — только на самого родителя» — по канону сравнения id'ов
+  // (lib/relId.ts, sameId). Раньше стояло `parentId === relId(user.id)` — своя
+  // форма того же правила: приведённые к числу id'ы сравнивались мимо канона.
+  // Обе стороны здесь уже числа (id разобран каноном relId), поэтому поведение
+  // прежнее — меняется только форма.
+  if (parentId == null) return false
+  return sameId(parentId, user.id)
 }
 
 export const Consents: CollectionConfig = {
