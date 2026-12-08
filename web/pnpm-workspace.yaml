@@ -42,8 +42,12 @@ overrides:
   # Адреса: payload → undici, @payloadcms/ui → monaco-editor → dompurify,
   # @payloadcms/richtext-lexical → @lexical/headless → happy-dom,
   # @payloadcms/next → sass → source-map-js.
-  dompurify: ^3.4.17
+  dompurify: ^3.5.1
   happy-dom: ^21.0.4
+  # ws приходит транзитивно через happy-dom (→ @lexical/headless); advisory
+  # GHSA-37g9-w4hg-h9qr (high, ws < 8.23.0 — исчерпание памяти на автоматических
+  # pong-ответах). Обновлено 09.12.2026 — гейт `audit` (prod, high и выше) краснеет.
+  ws: ^8.23.1
   source-map-js: ^1.2.2
   # low/moderate того же аудита (ниже гейта, но правка в одну строку).
   fast-copy: ^3.1.0
