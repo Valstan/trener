@@ -166,7 +166,7 @@ jobs:
             echo "Получить на боксе: ssh-keygen -lf <(ssh-keyscan -p 22 \"\${PROD_SSH_HOST}\" 2>/dev/null)"
             exit 1
           fi
-          ssh-keyscan -H "${PROD_SSH_HOST}" > /tmp/hostkeys.new 2>/dev/null
+          ssh-keyscan -p 49338 -H "${PROD_SSH_HOST}" > /tmp/hostkeys.new 2>/dev/null
           if [ ! -s /tmp/hostkeys.new ]; then
             echo "::error::ssh-keyscan не вернул ключей хоста — соединение не устанавливаем."
             exit 1
@@ -192,6 +192,7 @@ jobs:
           cat > ~/.ssh/config <<EOF
           Host TRENERBOX
             HostName ${PROD_SSH_HOST}
+            Port 49338
             User ${PROD_SSH_USER}
             IdentityFile ~/.ssh/id_ed25519
             IdentitiesOnly yes
